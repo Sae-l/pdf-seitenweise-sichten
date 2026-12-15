@@ -1,0 +1,112 @@
+# Spezifikation 001: Weiterentwicklung (Genauigkeit, Tokeneffizienz, Umbenennung, OCR-Prüfung)
+
+Stand: 16.12.2026 · Status: Entwurf zur Freigabe · Ablage nach GitHub-Spec-Kit-Schema (`spec.md` → `plan.md` → Issues)
+
+## 1. Absicht
+
+Der Skill soll für beliebige Fach-PDFs verlässlicher und sparsamer werden und einen englischen Namen erhalten. Jede Verbesserung wird vorher mit einer festgelegten Messung begründet und danach gemessen (Methode aus `evidence-first`). Grundlage bleiben die Anforderungen und Kriterien Z1–Z4 in [10 Ziel und Erfolgskriterien](../../Obsidian-Plan/10%20Ziel%20und%20Erfolgskriterien.md); Z1–Z4 sind bisher **nicht gemessen**.
+
+## 2. Ziele, Nicht-Ziele, Anti-Ziele
+
+**Ziele**
+- G1 Genauigkeit: Seiten, deren Rohtext Formeln oder Grafiken verfälscht oder verliert, werden markiert und haben vorab ein Bild (Z2).
+- G2 Messbarkeit: wiederholbare Auswertung für Flags, Fundstellen (Z3), „nicht gefunden“ (Z4) und Ausgabegröße (Z1).
+- G3 Tokeneffizienz: Gliederung pro Dokument aus PDF-Lesezeichen; Suche ohne Treffer liefert begründete Teiltreffer statt leerer Liste.
+- G4 Englischer Name für Repository, Skill und Plugin ohne Funktionsverlust.
+- G5 Entscheidung über lokale OCR (PaddleOCR-VL-1.8) auf Grundlage eigener Messung.
+
+**Nicht-Ziele:** Cloud-OCR oder andere Dienste mit Dokumentversand; Embeddings/semantische Suche; SQLite-FTS5 (bleibt geparkt, Anlass laut Parkplatz nicht erfüllt: Suche 0,3 s bei 490 Seiten gemessen); KI-Seitenzusammenfassungen; neue Oberfläche.
+
+**Anti-Ziele (Fehlschlag, auch wenn es technisch läuft):**
+- Ein Flag oder OCR-Text wird als Formelfreigabe verstanden. Rohtext bleibt unverändert, OCR bleibt „OCR, ungeprüft“.
+- Kernwerkzeug benötigt nach der Änderung mehr als `pypdfium2` und `Pillow`.
+- Bestehende Sichtungen werden überschrieben oder ohne Hinweis ungültig.
+- Echte Kursunterlagen gelangen ins Repository oder in die CI.
+- Eine Verbesserung wird nur am synthetischen Satz belegt.
+
+## 3. Randbedingungen
+
+- Entwicklung nur in Feature-Branches mit Pull Request; `main` ist geschützt (Pflichtprüfungen Ubuntu/Windows, Python 3.12, gilt auch für Admins – siehe [Repository-Konfiguration](../../docs/repository-konfiguration.md)).
+- Repository-Regeln aus `AGENTS.md`: `plugins/` nur über `scripts/plugin_paket.py`; danach `scripts/pruefsummen.py --fix` und erneut `plugin_paket.py`; Zeilenenden unverändert (`CHANGELOG.md`, `SKILL.md` CRLF; Skripte LF); `README.en.md` parallel zu `README.md`.
+- Ausgabeformat (`Seitenindex.md`, `manifest.json`, `md/`, `bilder/`) ist stabil; jede Änderung braucht Versionshinweis und `check`-Kompatibilität mit Altbeständen.
+- Zeitbudget 5–8 h/Woche. Jeder Schritt hat eine Zeitgrenze und eine Stoppregel.
+- Lizenz: MIT. Übernommener Code aus `evidence-first` (MIT) behält seine Kopfzeile.
+
+## 4. Ansätze und Entscheidungen
+
+| Thema | Betrachtete Ansätze | Entscheidung | Grund |
+| --- | --- | --- | --- |
+| OCR | a) optionaler `--ocr`-Zweig sofort; b) erst Spike + Messung, dann ggf. optional; c) nicht verfolgen | **b** (vom Nutzer bestätigt) | Gewinn auf eigenen Formeln unbekannt; CPU-Laufzeit und Speicher unbekannt; Benchmarks sind Herstellerangaben |
+| Umbenennung | a) zusammen mit Features; b) eigener PR | **b** | 75 Vorkommen in 28 Dateien; gemischte PRs erzeugen Konflikte |
+| Spezifikation | a) Spec-Kit installieren; b) Spec-Kit-Dateischema ohne Installation; c) nur Vault | **b**, Entscheidungen zusätzlich im Vault (`40 Entscheidungen`) | Keine neue Abhängigkeit; Vault-Prüfung bleibt Quelle der Projektentscheidungen |
+| Auswertung | a) eigenes Skript; b) `evidence-first/lib/scoring.py` übernehmen | **b** | getestete Kennzahlen (Top-k, Kappa, Block-Bootstrap), MIT |
+| Formel-/Grafikerkennung | a) Schriftgröße + Grundlinie + Mathezeichen + Objektzählung (pdfium); b) Mathefont-Namen; c) OCR | **a** (Branch `feat/inhaltsarten`, ungemerged) | lokal, keine neue Abhängigkeit, 9 ms/Seite gemessen; b als spätere Verfeinerung |
+
+## 5. Arbeitspakete
+
+### A. Inhaltsarten-Flags (vorhanden, Branch `feat/inhaltsarten`)
+`[Formel]` (Hoch-/Tiefstellung, Mathezeichen) und `[Grafik]` (Rasterbild > 2 % Seitenfläche oder Pfade ≥ max(15, 2 × Dokumentmedian)); diese Seiten werden vorab gerendert. **Merge erst nach Messung in Paket B** am realen Satz.
+
+### B. Auswertung (`eval/`, nur Entwicklung, nicht im Plugin-Paket)
+- `eval/scoring.py` + Test aus `evidence-first` 0.1.3 unverändert mit Kopfzeile.
+- `eval/synthetisch.py`: erzeugt mit `reportlab` beschriftete Fälle (Hoch-/Tiefstellung, Bruch, Diagramm, Tabelle, Folienvorlage, Fußnote, Scan-Raster, Fließtext).
+- `eval/auswerten.py <sichtung> <labels.json> [fragen.json]`: Flag-Recall und -Präzision mit Zählungen, Top-1/Top-3-Fundstelle, Anteil korrekt „nicht gefunden“, Zeichen der Werkzeugausgaben je Frage; Vergleich zweier Sichtungen mit Block-Bootstrap über Dokumente.
+- Lokaler Realsatz unter `eval/lokal/` (per `.gitignore` ausgeschlossen): gemischter Testsatz aus Z-Kriterien (Formelsammlung, Folien, Scan, Datenblatt), etwa 40 vom Nutzer beschriftete Seiten und 10 Fragen inkl. ≥ 1 ohne Fundstelle.
+- **Vorab festgelegte Schwellen** (vor jedem Tuning, Änderungen nur mit Begründung im Vault):
+  - Formel-Recall ≥ 0,95 am Realsatz (Sicherheit, Z2-Vorstufe); Präzision ≥ 0,50 (Leitplanke Bild-/Speicherkosten).
+  - Grafik-Recall ≥ 0,90; Präzision ≥ 0,50.
+  - Z3 ≥ 9/10; Z4: jede Frage ohne Fundstelle liefert „nicht gefunden“ + Suchgrenze.
+  - E1 bleibt: ≤ 116 Zeichen pro Seite im Index am CuD-Referenzsatz.
+- Goodhart-Schutz: Recall wird an Hand-Labels gemessen, nie an Flags einer anderen Version; Präzision als Gegenmaß gegen „alles markieren“.
+
+### C. Umbenennung (eigener PR, Version 2.0.0)
+- Nutzer wählt den Namen. Kriterien: Englisch, kebab-case, ≤ 3 Wörter, beschreibt seitengenaue lokale PDF-Nachschlagung, auf skills.sh nicht vergeben (`npx skills find`), keine Marke. Vorschläge: `pdf-page-index`, `pagewise-pdf`, `pdf-source-pages`.
+- Umfang: alle Vorkommen außer historischen Release-Notizen (`docs/releases/*` und alte CHANGELOG-Einträge bleiben wörtlich), Plugin-/Marketplace-Namen, `.github/skills/<name>/`, Installer, `ARCHIVE.json`, Prüfsummen. Repository-Umbenennung auf GitHub macht der Nutzer (Admin-Recht); GitHub leitet alte URLs weiter.
+- Migrationshinweis in README/CHANGELOG: neue Installationsbefehle, alte Installation entfernen. Werkzeugbefehle und Ausgabeformat bleiben unverändert.
+
+### D. Gliederung aus Lesezeichen
+`get_toc()` liefert Titel + Zielseite; im Index je Dokument ein Block „Gliederung“ (Ebenen 1–2, Seitenbereiche). Ohne Lesezeichen kein Block (Überschriften-Ersatz ist ein späterer Schritt). `check` muss Index mit und ohne Gliederung akzeptieren; Seitenzeilen bleiben unverändert. Messgröße: Zeichen bis zur Fundstelle für Gliederungsfragen.
+
+### E. Suche mit Teiltreffern
+Bei `gesamt == 0` und ≥ 2 Suchwörtern: bis zu `limit` Seiten mit den meisten Wörtern, Feld `teiltreffer: true` und `fehlende_woerter`. Bestehende Felder unverändert. Messgröße: Suchaufrufe pro Frage am Fragensatz.
+
+### F. OCR-Spike PaddleOCR-VL-1.8 (Wegwerfcode, Branch `spike/ocr-paddleocr-vl`)
+- Läuft auf dem Rechner des Nutzers, nicht in der CI. Modell lokal (Apache-2.0); keine Cloud-API.
+- Stufe 0 = pdfium-Rohtext, Stufe 1 = PaddleOCR-VL über `transformers` (CPU, sonst GPU falls vorhanden).
+- 10 Testseiten aus einem ungesehenen Dokument (Formeln, Tabelle, ein Scan); vor dem Lauf eingefroren.
+- Erfolg nur wenn alle gelten: Formelfehler je Seite gegenüber Original mindestens halbiert **und** absolut ≥ 1 weniger; 0 erfundene Inhalte; ≤ 60 s/Seite; Spitzen-RAM passt auf das Gerät. Stoppregel: 2 h Nutzerzeit.
+- Bei Erfolg Folgespezifikation 002 (optionaler Zweig `--ocr`, separate Ausgabe `ocr/`, eigene `requirements-ocr.txt`, CI mit Attrappe). Bei Misserfolg: Ergebnis im Vault, Thema geparkt.
+
+### G. Abschluss
+Agent-Endabnahme Z1–Z4 in mindestens einer Zielumgebung mit Werkzeugprotokoll (E6 teilweise), Release über bestehende Release-Action.
+
+## 6. Werkzeuge und Skills je Schritt
+
+| Zweck | Skill / Werkzeug |
+| --- | --- |
+| Plan, TDD, Branch-Abschluss | `superpowers:writing-plans`, `superpowers:test-driven-development`, `superpowers:finishing-a-development-branch` |
+| Review je PR | `ecc:python-review` (Python), `ecc:code-review`, `ecc:security-review` nur für Pfad-/Dateizugriffe |
+| SKILL.md-Qualität | `ecc:skill-comply` / `ecc:skill-health` |
+| Messung | `evidence-first` (`evaluation.md`, `lib/scoring.py`) |
+| Spezifikation → Issues | Spec-Kit-Schema; Issues per `gh api` (optional `github/awesome-copilot@create-github-issues-for-unmet-specification-requirements`, offizielle Quelle, ~9 K Installationen – nur installieren, wenn manuelles Anlegen zu aufwendig) |
+| Namenssuche | `find-skills` (`npx skills find <name>`) |
+
+Kostenhinweis: keine zusätzlichen Skills installieren, solange `gh api` und vorhandene Skills reichen.
+
+## 7. Vom Planer entschieden (zur Kontrolle durch den Nutzer)
+
+1. **Merge-Regel für A:** Ziel Formel-Recall ≥ 0,95. Darunter höchstens zwei Nachbesserungsrunden (Zeitgrenze 2 h). Danach wird A trotzdem gemergt, wenn die Präzision ≥ 0,50 ist und keine bestehende Prüfung bricht. Der gemessene Recall steht dann in CHANGELOG und Vault, denn ohne A liegt der Recall bei 0.
+2. **CI:** Die Unit-Tests in `eval/` und die synthetische Auswertung mit ihren Schwellen laufen in `checks.yml`. Der Realsatz läuft nur lokal.
+3. **Integrität und Paket:** Neue `eval/*.py` kommen in `SHA256SUMS`. Release-ZIP und Plugin-Paket enthalten `eval/` nicht; das bleibt so, weil Release-Action und `plugin_paket.py` nur `SKILL.md`, `LICENSE`, `scripts/`, `references/` und `ARCHIVE.json` übernehmen.
+4. **Versionen:** A → 1.7.0; B ohne Release; C → 2.0.0 (Installationsbefehle ändern sich); D + E → 2.1.0.
+5. **Reihenfolge der PRs:** Spezifikation/Plan → B → A (nach Messung) → C → D → E → F → G. Damit läuft die Messung vor jedem Merge, und die Umbenennung kommt vor neuen Features, um Konflikte gering zu halten.
+
+## 7a. Offen für den Umsetzenden
+
+Datei- und Funktionsnamen in `eval/`, genaue Labelstruktur, Darstellung der Gliederung im Index (solange `check` sie validiert und E1 hält), Reihenfolge innerhalb eines Pakets.
+
+## 8. Entscheidungen des Nutzers, die noch ausstehen
+
+1. Neuer Name (vor Paket C).
+2. Beschriftung des lokalen Realsatzes (vor Merge von A).
+3. Gerät für den OCR-Spike (CPU/GPU, RAM) (vor Paket F).
