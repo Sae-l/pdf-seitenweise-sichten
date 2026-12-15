@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Erst messbar machen (Paket B), dann Flags mergen (A), umbenennen (C) und gezielt effizienter werden (D, E), OCR nur nach bestandener Messung (F).
+**Goal:** Ein Werkzeug, dem jeder Nutzer bei PDFs jeder Größe und jedes Inhalts vertrauen kann: erst messbar machen (B), dann genauer (A), robust und sicher (H), umbenennen (C), große Bestände klein halten (D), Suche verbessern (E), OCR nur nach bestandener Messung (F).
 
 **Architecture:** Kernwerkzeug `scripts/sichtung.py` bleibt eine Datei mit `pypdfium2` + `Pillow`. Messung lebt getrennt in `eval/` (nur Entwicklung, nicht im Release-ZIP oder Plugin-Paket) und nutzt `evidence-first/lib/scoring.py`. Jedes Paket = eigener Branch + PR auf das geschützte `main`.
 
@@ -40,14 +40,15 @@
 | 1 | **B Auswertung** | Tasks 1–6 unten | ohne Messung kein belegter Fortschritt | Woche 1 (4–5 h) | CI führt Auswertungstests und synthetischen Bericht aus |
 | 2 | B Realsatz messen | Task 7 unten (Nutzer beschriftet) | synthetisch allein ist Anti-Ziel | Woche 2 (2 h Nutzer) | Bericht für `main` und `feat/inhaltsarten` im Vault `20 Ist-Stand und Messung` |
 | 3 | **A Flags mergen** | `feat/inhaltsarten` auf `main` aufsetzen, Messung aus 2 anhängen, Merge-Regel spec §7.1, CI-Schritt `--schwellen` aktivieren | Z2-Risiko `mc² → mc2` | Woche 2 (1–2 h) | PR gemergt, Recall/Präzision im CHANGELOG, Version 1.7.0 |
-| 4 | Namen festlegen | Nutzer wählt; `npx skills find <name>` gegen Kollision | Voraussetzung für C | Woche 2 (0,5 h) | Name im Vault `40 Entscheidungen` |
-| 5 | **C Umbenennung** | eigener Detailplan; `git grep` aller Vorkommen außer `docs/releases/*` und alten CHANGELOG-Einträgen; Nutzer benennt GitHub-Repo um | englischer Name, Auffindbarkeit | Woche 3 (2 h) | `plattformtest.py` grün, Installation per neuem Marketplace-Namen in Claude Code geprüft, 2.0.0 |
-| 6 | **D Gliederung** | eigener Detailplan; `PdfDocument.get_toc()`, Ebenen 1–2 | Index großer Bücher ~29 000 Zeichen | Woche 4 (2 h) | `check` akzeptiert Index mit/ohne Gliederung; Zeichen bis Fundstelle im Bericht gemessen |
-| 7 | **E Teiltreffer** | eigener Detailplan; Felder `teiltreffer`, `fehlende_woerter` | weniger Suchaufrufe pro Frage | Woche 4 (1,5 h) | Suchaufrufe/Frage am Fragensatz nicht schlechter, Z4 weiter erfüllt; 2.1.0 |
-| 8 | **F OCR-Spike** | Wegwerfskript im Branch `spike/ocr-paddleocr-vl`, nur Nutzerrechner | Nutzen von PaddleOCR-VL unbelegt | Woche 5 (2 h, Stopp danach) | Ergebnis gegen spec §5F im Vault; bei Erfolg Spezifikation 002 |
-| 9 | **G Endabnahme** | Z1–Z4 mit Werkzeugprotokoll in einer Zielumgebung; Release-Action | Z1–Z4 bisher ungemessen | Woche 6 (2 h) | Release veröffentlicht, Nachweis im Vault |
+| 4 | **H Robustheit + Sicherheit** | eigener Detailplan (TDD); Fehlereinträge statt Abbruch, atomare Ausgabe über `<ziel>.tmp-<pid>`, Pixelobergrenze, `docs/sicherheit.md`, Review `ecc:security-review` | eine kaputte PDF stoppt heute den ganzen Ordner (gemessen) | Woche 3 (3 h) | Test: Ordner mit intakter, abgeschnittener, verschlüsselter und leerer PDF → intakte indiziert, 3 Fehler mit Grund, Exit ≠ 0, kein Restordner; 1.8.0 |
+| 5 | Namen festlegen | Nutzer wählt; `npx skills find <name>` gegen Kollision | Voraussetzung für C | Woche 3 (0,5 h) | Name im Vault `40 Entscheidungen` |
+| 6 | **C Umbenennung** | eigener Detailplan; `git grep` aller Vorkommen außer `docs/releases/*` und alten CHANGELOG-Einträgen; Nutzer benennt GitHub-Repo um | englischer Name, Auffindbarkeit | Woche 4 (2 h) | `plattformtest.py` grün, Installation per neuem Marketplace-Namen in Claude Code geprüft |
+| 7 | **D Großbestände** | eigener Detailplan; Indexformat 2 (Überblick + `index/<pdf>.md`), `PdfDocument.get_toc()` Ebenen 1–2, Skalierungslauf 3 000 Seiten | 3 000 Seiten erzeugen heute einen Index von 335 062 Zeichen (gemessen) | Woche 4–5 (3 h) | Überblick ≤ 3 000 Zeichen; `check` liest Format 1 und 2; extract ≤ 60 s, RAM ≤ 500 MB, search ≤ 2 s; zusammen mit C als 2.0.0 |
+| 8 | **E Teiltreffer** | eigener Detailplan; Felder `teiltreffer`, `fehlende_woerter` | weniger Suchaufrufe pro Frage | Woche 5 (1,5 h) | Suchaufrufe/Frage am Fragensatz nicht schlechter, Z4 weiter erfüllt; 2.1.0 |
+| 9 | **F OCR-Spike** | Wegwerfskript im Branch `spike/ocr-paddleocr-vl`, nur Nutzerrechner | Scans gehören zum Ziel; Nutzen von PaddleOCR-VL unbelegt | Woche 6 (2 h, Stopp danach) | Ergebnis gegen spec §5F im Vault; bei Erfolg Spezifikation 002 |
+| 10 | **G Endabnahme** | Z1–Z4 mit Werkzeugprotokoll in einer Zielumgebung; Release-Action | Z1–Z4 bisher ungemessen | Woche 7 (2 h) | Release veröffentlicht, Nachweis im Vault |
 
-**Jetzt nötig:** 0–3 · **Später empfohlen:** 4–7, 9 · **Optional:** 8 · **Geparkt:** SQLite-FTS5, Mathefont-Erkennung, Überschriften-Gliederung ohne Lesezeichen, kompaktes JSON (−15 % Suchausgabe gemessen).
+**Jetzt nötig:** 0–4 · **Später empfohlen:** 5–10 · **Optional:** – · **Geparkt:** andere Dateiformate (Anlass: G1–G9 erreicht), SQLite-FTS5 (Anlass: search > 2 s im Skalierungslauf), Mathefont-Erkennung, Überschriften-Gliederung ohne Lesezeichen, kompaktes JSON (−15 % Suchausgabe gemessen).
 
 **Stoppregeln:** Paket überschreitet Aufwand um 50 % → anhalten, im Vault begründen, neu planen. Schwelle zweimal verfehlt → Ergebnis dokumentieren, nicht weiter tunen (spec §7.1).
 
@@ -100,7 +101,7 @@ Branch: `feat/auswertung` von `main`. Tests: `python -m unittest discover -s eva
 **Interfaces:**
 - Produces: `erzeuge(ziel: Path) -> tuple[Path, list[dict], list[dict]]` – schreibt PDFs nach `ziel/pdfs/` sowie `ziel/labels.json` und `ziel/fragen.json`; liefert `(pdf_ordner, labels, fragen)` im Schema aus Task 2 bzw. Task 4.
 
-- [ ] **Step 1: Failing Test** `test_faelle_vollstaendig`: `erzeuge(tmp)` liefert je genau eine gelabelte Seite für: Hochstellung, Tiefstellung, Bruch (Bruchstrich als Pfad), Mathezeichen `∫`, Diagramm (≥ 60 Pfade), Tabelle (Gitterlinien), Rasterbild > 2 % Seitenfläche, Folienvorlage (20 Pfade auf jeder Seite, `grafik=False`), hochgestellte Fußnote (`formel=False`, bekannter Fehlalarm), reiner Fließtext; mindestens zwei Dokumente; jede PDF öffnet mit `pypdfium2`; mindestens 3 Fragen, davon 1 mit `erwartet: null`.
+- [ ] **Step 1: Failing Test** `test_faelle_vollstaendig`: `erzeuge(tmp)` liefert je genau eine gelabelte Seite für: Hochstellung, Tiefstellung, Bruch (Bruchstrich als Pfad), Mathezeichen `∫`, Diagramm (≥ 60 Pfade), Tabelle (Gitterlinien), Rasterbild > 2 % Seitenfläche, Folienvorlage (20 Pfade auf jeder Seite, `grafik=False`), hochgestellte Fußnote (`formel=False`, bekannter Fehlalarm), reiner Fließtext, arabischer Text (eingebettete TTF mit arabischen Glyphen, z. B. DejaVu Sans), gemischt Deutsch/Arabisch, zweispaltige Seite; mindestens zwei Dokumente; mindestens eine Frage mit arabischem Suchwort; jede PDF öffnet mit `pypdfium2`; mindestens 3 Fragen, davon 1 mit `erwartet: null`.
 - [ ] **Step 2:** → FAIL.
 - [ ] **Step 3:** Mit `reportlab` umsetzen (Muster: `scripts/selbsttest.py`, Block „Inhaltsarten“ im Branch `feat/inhaltsarten`).
 - [ ] **Step 4:** → `OK`.

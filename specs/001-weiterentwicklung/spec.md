@@ -4,6 +4,13 @@ Stand: 16.12.2026 · Status: Entwurf zur Freigabe · Ablage nach GitHub-Spec-Kit
 
 ## 1. Absicht
 
+**Leitziel (Nutzer, 16.12.2026):** Ein allgemeines Werkzeug, dem jeder Nutzer vertrauen kann, um in großen Projekten PDFs **günstig, genau, sicher und schnell** zu lesen und zu analysieren – unabhängig von Größe und Inhalt. Andere Dateiformate sind wünschenswert, aber nachrangig.
+
+**Befunde vom 16.12.2026 (hier gemessen, synthetisch):**
+- Eine einzige beschädigte PDF bricht `extract` für den ganzen Ordner ab (`Failed to load document`). Auch die intakte PDF wird nicht indiziert, und es bleibt ein halb angelegter Ausgabeordner (`md/`, `bilder/`) zurück, den ein erneuter Lauf als „nicht leer“ ablehnt.
+- 3 000 Seiten (3,5 MB): `extract` 19,8 s, Spitzen-RAM 123 MB, `search` 0,83 s. Die Geschwindigkeit skaliert also. Der `Seitenindex.md` hat aber 335 062 Zeichen und ist damit als Überblick für einen Agenten unbrauchbar.
+- Verschlüsselte PDFs sind ungetestet, weil der Abbruch vorher eintrat.
+
 Der Skill soll für beliebige Fach-PDFs verlässlicher und sparsamer werden und einen englischen Namen erhalten. Jede Verbesserung wird vorher mit einer festgelegten Messung begründet und danach gemessen (Methode aus `evidence-first`). Grundlage bleiben die Anforderungen und Kriterien Z1–Z4 in [10 Ziel und Erfolgskriterien](../../Obsidian-Plan/10%20Ziel%20und%20Erfolgskriterien.md); Z1–Z4 sind bisher **nicht gemessen**.
 
 ## 2. Ziele, Nicht-Ziele, Anti-Ziele
@@ -14,8 +21,12 @@ Der Skill soll für beliebige Fach-PDFs verlässlicher und sparsamer werden und 
 - G3 Tokeneffizienz: Gliederung pro Dokument aus PDF-Lesezeichen; Suche ohne Treffer liefert begründete Teiltreffer statt leerer Liste.
 - G4 Englischer Name für Repository, Skill und Plugin ohne Funktionsverlust.
 - G5 Entscheidung über lokale OCR (PaddleOCR-VL-1.8) auf Grundlage eigener Messung.
+- G6 Robustheit: Beschädigte, verschlüsselte, leere oder seitenlose PDFs stoppen den Lauf nicht. Sie erscheinen in Manifest und Index als Fehler mit Grund; alle übrigen PDFs werden verarbeitet; es bleiben keine halb geschriebenen Ausgaben zurück.
+- G7 Großbestände: Bei Tausenden Seiten bleibt der erste Lesezugriff klein (Überblick ≤ 3 000 Zeichen, unabhängig von der Seitenzahl). Zeit und RAM werden als Regressionsschutz gemessen.
+- G8 Sicherheit: PDF-Inhalte bleiben Daten; Ressourcenverbrauch beim Rendern ist begrenzt (Pixelobergrenze); ein schriftliches Bedrohungsmodell nennt Schutz und Grenzen.
+- G9 Inhaltsvielfalt: Der Auswertungssatz enthält auch arabischen/RTL- und gemischtsprachigen Text, mehrspaltige Seiten und Scans; Suchqualität dafür wird gemessen, nicht angenommen.
 
-**Nicht-Ziele:** Cloud-OCR oder andere Dienste mit Dokumentversand; Embeddings/semantische Suche; SQLite-FTS5 (bleibt geparkt, Anlass laut Parkplatz nicht erfüllt: Suche 0,3 s bei 490 Seiten gemessen); KI-Seitenzusammenfassungen; neue Oberfläche.
+**Nicht-Ziele:** andere Dateiformate (DOCX, PPTX, Bilder) in dieser Spezifikation – geparkt, Anlass: PDF-Ziele G1–G9 erreicht; Cloud-OCR oder andere Dienste mit Dokumentversand; Embeddings/semantische Suche; SQLite-FTS5 (bleibt geparkt, Anlass laut Parkplatz nicht erfüllt: Suche 0,3 s bei 490 Seiten gemessen); KI-Seitenzusammenfassungen; neue Oberfläche.
 
 **Anti-Ziele (Fehlschlag, auch wenn es technisch läuft):**
 - Ein Flag oder OCR-Text wird als Formelfreigabe verstanden. Rohtext bleibt unverändert, OCR bleibt „OCR, ungeprüft“.
@@ -49,7 +60,7 @@ Der Skill soll für beliebige Fach-PDFs verlässlicher und sparsamer werden und 
 
 ### B. Auswertung (`eval/`, nur Entwicklung, nicht im Plugin-Paket)
 - `eval/scoring.py` + Test aus `evidence-first` 0.1.3 unverändert mit Kopfzeile.
-- `eval/synthetisch.py`: erzeugt mit `reportlab` beschriftete Fälle (Hoch-/Tiefstellung, Bruch, Diagramm, Tabelle, Folienvorlage, Fußnote, Scan-Raster, Fließtext).
+- `eval/synthetisch.py`: erzeugt mit `reportlab` beschriftete Fälle (Hoch-/Tiefstellung, Bruch, Diagramm, Tabelle, Folienvorlage, Fußnote, Scan-Raster, Fließtext, arabischer und gemischtsprachiger Text, zweispaltige Seite).
 - `eval/auswerten.py <sichtung> <labels.json> [fragen.json]`: Flag-Recall und -Präzision mit Zählungen, Top-1/Top-3-Fundstelle, Anteil korrekt „nicht gefunden“, Zeichen der Werkzeugausgaben je Frage; Vergleich zweier Sichtungen mit Block-Bootstrap über Dokumente.
 - Lokaler Realsatz unter `eval/lokal/` (per `.gitignore` ausgeschlossen): gemischter Testsatz aus Z-Kriterien (Formelsammlung, Folien, Scan, Datenblatt), etwa 40 vom Nutzer beschriftete Seiten und 10 Fragen inkl. ≥ 1 ohne Fundstelle.
 - **Vorab festgelegte Schwellen** (vor jedem Tuning, Änderungen nur mit Begründung im Vault):
@@ -64,8 +75,17 @@ Der Skill soll für beliebige Fach-PDFs verlässlicher und sparsamer werden und 
 - Umfang: alle Vorkommen außer historischen Release-Notizen (`docs/releases/*` und alte CHANGELOG-Einträge bleiben wörtlich), Plugin-/Marketplace-Namen, `.github/skills/<name>/`, Installer, `ARCHIVE.json`, Prüfsummen. Repository-Umbenennung auf GitHub macht der Nutzer (Admin-Recht); GitHub leitet alte URLs weiter.
 - Migrationshinweis in README/CHANGELOG: neue Installationsbefehle, alte Installation entfernen. Werkzeugbefehle und Ausgabeformat bleiben unverändert.
 
-### D. Gliederung aus Lesezeichen
-`get_toc()` liefert Titel + Zielseite; im Index je Dokument ein Block „Gliederung“ (Ebenen 1–2, Seitenbereiche). Ohne Lesezeichen kein Block (Überschriften-Ersatz ist ein späterer Schritt). `check` muss Index mit und ohne Gliederung akzeptieren; Seitenzeilen bleiben unverändert. Messgröße: Zeichen bis zur Fundstelle für Gliederungsfragen.
+### H. Robustheit und Sicherheit (neu, vor C)
+- Fehlerhafte PDF (beschädigt, verschlüsselt, 0 Seiten): Manifesteintrag `{"pdf", "sha256", "fehler": "<Grund>"}`, Indexzeile „nicht lesbar: <Grund>“, `check` akzeptiert solche Einträge und meldet sie als WARNUNG; die anderen PDFs laufen weiter. Exit-Code ≠ 0, wenn mindestens eine PDF fehlschlug, damit Skripte es merken.
+- Atomare Ausgabe: `extract` schreibt in `<ziel>.tmp-<pid>` und benennt erst nach erfolgreichem `check` um. Bei Abbruch bleibt das Ziel unberührt.
+- Pixelobergrenze beim Rendern (z. B. 40 Megapixel je Bild; Übermaß → Fehlermeldung mit kleinerem zulässigem Maßstab).
+- `docs/sicherheit.md`: Bedrohungsmodell (bösartige PDF, Prompt-Injection im Text, Pfadflucht, Ressourcenerschöpfung, Datenabfluss) mit vorhandenen Schutzmaßnahmen und Grenzen; Review mit `ecc:security-review`.
+
+### D. Großbestände: Überblick und Gliederung (erweitert)
+- Format 2: `Seitenindex.md` wird zum kurzen Überblick (je Dokument: Name, Seitenzahl, Anzahl Flags, Link, Gliederung aus Lesezeichen Ebenen 1–2) mit Ziel ≤ 3 000 Zeichen bei bis zu 50 Dokumenten; die Seitenzeilen wandern nach `index/<pdf>.md`. `check` liest Format 1 (Altbestand) und Format 2. Formatänderung → Hauptversion.
+- `get_toc()` liefert Titel + Zielseite; ohne Lesezeichen keine Gliederung (Überschriften-Ersatz später).
+- Messgrößen: Zeichen bis zur Fundstelle; Skalierungslauf mit 3 000 synthetischen Seiten als lokaler Regressionsschutz: `extract` ≤ 60 s, RAM ≤ 500 MB, `search` ≤ 2 s (Ausgangswerte 19,8 s / 123 MB / 0,83 s).
+- E1 (≤ 116 Zeichen/Seite) gilt dann für `index/<pdf>.md`.
 
 ### E. Suche mit Teiltreffern
 Bei `gesamt == 0` und ≥ 2 Suchwörtern: bis zu `limit` Seiten mit den meisten Wörtern, Feld `teiltreffer: true` und `fehlende_woerter`. Bestehende Felder unverändert. Messgröße: Suchaufrufe pro Frage am Fragensatz.
@@ -98,8 +118,9 @@ Kostenhinweis: keine zusätzlichen Skills installieren, solange `gh api` und vor
 1. **Merge-Regel für A:** Ziel Formel-Recall ≥ 0,95. Darunter höchstens zwei Nachbesserungsrunden (Zeitgrenze 2 h). Danach wird A trotzdem gemergt, wenn die Präzision ≥ 0,50 ist und keine bestehende Prüfung bricht. Der gemessene Recall steht dann in CHANGELOG und Vault, denn ohne A liegt der Recall bei 0.
 2. **CI:** Die Unit-Tests in `eval/` und die synthetische Auswertung mit ihren Schwellen laufen in `checks.yml`. Der Realsatz läuft nur lokal.
 3. **Integrität und Paket:** Neue `eval/*.py` kommen in `SHA256SUMS`. Release-ZIP und Plugin-Paket enthalten `eval/` nicht; das bleibt so, weil Release-Action und `plugin_paket.py` nur `SKILL.md`, `LICENSE`, `scripts/`, `references/` und `ARCHIVE.json` übernehmen.
-4. **Versionen:** A → 1.7.0; B ohne Release; C → 2.0.0 (Installationsbefehle ändern sich); D + E → 2.1.0.
-5. **Reihenfolge der PRs:** Spezifikation/Plan → B → A (nach Messung) → C → D → E → F → G. Damit läuft die Messung vor jedem Merge, und die Umbenennung kommt vor neuen Features, um Konflikte gering zu halten.
+4. **Versionen:** A → 1.7.0; H → 1.8.0; B ohne Release; C + D → 2.0.0 (neuer Name und Indexformat 2 in einer Hauptversion, damit Nutzer nur einmal umstellen); E → 2.1.0.
+5. **Reihenfolge der PRs:** Spezifikation/Plan → B → A (nach Messung) → H → C → D → E → F → G. Messung vor jedem Merge; Robustheit vor allem anderen, weil ein Abbruch das Vertrauen am stärksten beschädigt; Umbenennung vor neuen Features.
+6. **OCR-Rang:** Da Scans ausdrücklich zum Inhalt gehören, ist F nicht mehr optional, sondern „später empfohlen“. Die Messregeln aus §5F bleiben unverändert.
 
 ## 7a. Offen für den Umsetzenden
 
