@@ -11,7 +11,7 @@ A local Python tool and agent skill for lecture slides, exercise sheets and form
 ![From a compact page index to the relevant text and a check against the original page.](docs/assets/ablauf.svg)
 
 <p align="center">
-  <a href="https://github.com/Sae-l/pagecite/releases/tag/v1.7.0"><strong>Download v1.7.0</strong></a> ·
+  <a href="https://github.com/Sae-l/pagecite/releases/tag/v2.0.0"><strong>Download v2.0.0</strong></a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#use-it-with-your-agent">Agents</a> ·
   <a href="#verification">Verification</a>
@@ -39,7 +39,7 @@ A local Python tool and agent skill for lecture slides, exercise sheets and form
 You need **Python 3.12 or newer** and Git. On macOS/Linux use `python3` if `python` is not available.
 
 ```sh
-git clone --branch v1.7.0 --depth 1 https://github.com/Sae-l/pagecite.git
+git clone --branch v2.0.0 --depth 1 https://github.com/Sae-l/pagecite.git
 cd pagecite
 python -m pip install -r scripts/requirements.txt
 ```
@@ -126,7 +126,7 @@ The Python tool runs locally. What an AI agent sends to its provider depends on 
 | [Installation and updates](docs/installation.md) | Project, ZIP, global links and cloud (German) |
 | [Usage examples](references/gezielte-nutzung.md) | Search, page reading, images and working copies (German) |
 | [Skill instructions](SKILL.md) | Binding workflow for agents (German) |
-| [Changes](CHANGELOG.md) · [Release notes](docs/releases/v1.7.0.md) | What changed and known limits (German) |
+| [Changes](CHANGELOG.md) · [Release notes](docs/releases/v2.0.0.md) | What changed and known limits (German) |
 | [Contributing](CONTRIBUTING.md) | Reporting bugs and checking changes (German) |
 
 [MIT License](LICENSE) for the code and documentation in this repository. Rights to third-party PDF material remain with their owners. Developed by [Sae-l](https://github.com/Sae-l), originally for a formula collection project.

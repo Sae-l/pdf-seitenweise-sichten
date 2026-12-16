@@ -1,6 +1,6 @@
 {
   "name": "pagecite",
-  "version": "1.7.0",
+  "version": "2.0.0",
   "description": "PageCite: token-efficient, page-cited review of local PDFs (slides, exercise sheets, manuals, papers): page index, per-page Markdown, flags for formulas and graphics, targeted original-page rendering.",
   "author": {
     "name": "Sae-l"

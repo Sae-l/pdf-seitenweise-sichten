@@ -1,11 +1,12 @@
 {
   "name": "pagecite",
-  "version": "1.7.0",
+  "version": "2.0.0",
   "date": "2026-12-16",
   "owner": "Sae-l",
   "source": "Installed Codex skill, created in the Formelsammlung project",
   "skill_sha256": "08f0dce930694835187390b50864f84e0728f942a4f41095c0a258797c21d03a",
   "checks": {
+    "rename_2_0_0": "PASS (2026-12-16; plattformtest installs as pagecite, plugin_paket --check, release ZIP with prefix pagecite/ byte-identical and runnable; no old name outside historical files; real plugin install under the new name in Claude Code and Codex not yet performed)",
     "real_pdf_flags_1_7_0": "PASS (2026-12-16; pdf.js test PDFs tracemonkey/TAMReview/alphatrans, 38 pages: flags checked visually on 16 pages, bullet false positive fixed in #28, tables with few rules often not flagged)",
     "alt_migration_1_7_0": "PASS (2026-12-16; output of v1.6.1 code migrated with --alt: newly flagged unseen page reset to offen, seen page and unflagged page kept)",
     "regression_red_green_1_7_0": "PASS (2026-12-16; each new selbsttest assertion fails on pre-fix code 18ab2d3 and passes on main)",
