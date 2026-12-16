@@ -1,23 +1,26 @@
 #!/usr/bin/env python3
 """Selbsttest für sichtung.py: python scripts/selbsttest.py (benötigt zusätzlich reportlab)."""
-import hashlib, json, shutil, subprocess, sys, tempfile
+import hashlib, io, json, os, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 from reportlab.pdfgen import canvas
 from PIL import Image
 
 SKRIPT = Path(__file__).with_name("sichtung.py")
+os.environ.pop("PAGECITE_PASSWORD", None)  # a developer's own password must not change the results
 
 
-def lauf(*args):
-    return subprocess.run([sys.executable, str(SKRIPT), *map(str, args)], capture_output=True, text=True, encoding="utf-8")
+def lauf(*args, env=None):
+    # stdin closed: no test may wait for a password prompt
+    return subprocess.run([sys.executable, str(SKRIPT), *map(str, args)], capture_output=True, text=True, encoding="utf-8",
+                          stdin=subprocess.DEVNULL, env=env)
 
 
 with tempfile.TemporaryDirectory() as tmp:
     tmp = Path(tmp)
     quelle = tmp / "quelle"
     quelle.mkdir()
-    assert lauf("extract", quelle, tmp / "leer").returncode != 0
+    assert lauf("extract", quelle, tmp / "leer" / "out").returncode != 0
     assert not (tmp / "leer").exists(), "leere Quelle erzeugt einen scheinbar gültigen Index"
     assert lauf("extract", tmp / "fehlt", tmp / "leer").returncode != 0
     pdf = quelle / "Test.pdf"
@@ -499,5 +502,112 @@ with tempfile.TemporaryDirectory() as tmp:
     if sys.platform == "win32":  # Quelle und Ausgabe auf verschiedenen Laufwerken: absoluter Verweis statt Abbruch
         assert quellverweis(Path("D:/Kurs/Test.pdf"), Path("C:/Sichtung/md")) == "D:/Kurs/Test.pdf"
         assert (Path("C:/Sichtung/md") / "D:/Kurs/Test.pdf").resolve() == Path("D:/Kurs/Test.pdf").resolve()
+
+# Robustness (spec 5H, decision 10): one unreadable PDF must not stop the folder run.
+# Cleanup errors ignored: pypdfium2 keeps a 0-page PDF open after its error, and Windows cannot delete open files.
+with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+    tmp = Path(tmp)
+    quelle = tmp / "mixed"
+    quelle.mkdir()
+    c = canvas.Canvas(str(quelle / "Good.pdf"))
+    c.drawString(72, 700, "Readable page with enough body text for the index.")
+    c.showPage(); c.save()
+    good = (quelle / "Good.pdf").read_bytes()
+    (quelle / "Truncated.pdf").write_bytes(good[:len(good) // 2])
+    c = canvas.Canvas(str(quelle / "Locked.pdf"), encrypt="secret")
+    c.drawString(72, 700, "Locked page")
+    c.showPage(); c.save()
+    import pypdfium2
+    with pypdfium2.PdfDocument.new() as leer:  # PDFium itself reports this saved 0-page file as a password error
+        leer.save(quelle / "NoPages.pdf")
+
+    r = lauf("extract", quelle, tmp / "out")
+    assert r.returncode != 0, "unreadable PDFs must give a non-zero exit"
+    assert "Traceback" not in r.stderr, r.stderr
+    manifest = {d["pdf"]: d for d in json.loads((tmp / "out" / "manifest.json").read_text(encoding="utf-8"))}
+    assert manifest["Good.pdf"]["pages"] == 1 and "fehler" not in manifest["Good.pdf"]
+    assert (tmp / "out" / "md" / "Good.md").is_file()
+    for name in ("Truncated.pdf", "Locked.pdf", "NoPages.pdf"):
+        assert manifest[name]["fehler"] and manifest[name]["sha256"] == hashlib.sha256((quelle / name).read_bytes()).hexdigest()
+    assert "Passwort" in manifest["Locked.pdf"]["fehler"]
+    assert "Passwort" not in manifest["NoPages.pdf"]["fehler"], "PDFium reports 0 pages as a password error"
+    index = (tmp / "out" / "Seitenindex.md").read_text(encoding="utf-8")
+    assert index.count("nicht lesbar: ") == 3, index
+    r = lauf("check", tmp / "out")
+    assert r.returncode != 0 and r.stdout.count("WARNUNG") == 3 and "FEHLER" not in r.stdout, r.stdout
+    r = lauf("search", tmp / "out", "Readable")
+    assert r.returncode == 0 and json.loads(r.stdout)["gesamt"] == 1, r.stdout + r.stderr
+    r = lauf("read", tmp / "out", "Locked.pdf", 1)
+    assert r.returncode != 0 and "Traceback" not in r.stderr and "nicht lesbar" in r.stderr, r.stderr
+
+    # Atomic output (spec 5H): the target appears only after a passing check; an abort leaves nothing behind.
+    assert not list(tmp.glob("out.tmp-*")), "temporary folder left after a successful run"
+    import contextlib, sichtung
+    (tmp / "atomic").mkdir()  # an existing empty target must stay untouched
+    for name, broken in (("inhaltsarten", lambda *a: 1 / 0), ("check", lambda *a, **k: 1)):
+        original = getattr(sichtung, name)
+        setattr(sichtung, name, broken)
+        try:
+            with contextlib.suppress(ZeroDivisionError), contextlib.redirect_stdout(None):
+                sichtung.extract(quelle, tmp / "atomic")
+        finally:
+            setattr(sichtung, name, original)
+        assert not any((tmp / "atomic").iterdir()) and not list(tmp.glob("atomic.tmp-*")), name
+    fremd = tmp / f"foreign.tmp-{os.getpid()}"  # same name as our temp folder, but not ours: never delete it
+    fremd.mkdir()
+    (fremd / "keep.txt").write_text("keep", encoding="utf-8")
+    with contextlib.suppress(FileExistsError), contextlib.redirect_stdout(None):
+        sichtung.extract(quelle, tmp / "foreign")
+    assert (fremd / "keep.txt").is_file(), "extract deleted a folder it did not create"
+
+    # Password (decision 11): only from PAGECITE_PASSWORD or one hidden prompt per run, never as an argument.
+    locked = tmp / "locked"
+    locked.mkdir()
+    shutil.copy(quelle / "Good.pdf", locked)
+    shutil.copy(quelle / "Locked.pdf", locked)
+    c = canvas.Canvas(str(locked / "Locked2.pdf"), encrypt="secret")
+    c.drawString(72, 700, "Second locked page")
+    c.showPage(); c.save()
+    r = lauf("extract", locked, tmp / "wrong", env={**os.environ, "PAGECITE_PASSWORD": "nope"})
+    assert r.returncode != 0 and "Passwort" in json.loads((tmp / "wrong" / "manifest.json").read_text(encoding="utf-8"))[1]["fehler"]
+    r = lauf("extract", locked, tmp / "unlocked", env={**os.environ, "PAGECITE_PASSWORD": "secret"})
+    assert r.returncode == 0 and r.stdout.count("Klartext") == 2, r.stdout + r.stderr
+    r = lauf("check", tmp / "unlocked")  # no password here: the SHA-256 match is enough
+    assert r.returncode == 0 and "FEHLER" not in r.stdout, r.stdout
+    assert json.loads(lauf("search", tmp / "unlocked", "Second locked").stdout)["gesamt"] == 1
+    r = lauf("render", locked / "Locked.pdf", 1, tmp / "bilder", env={**os.environ, "PAGECITE_PASSWORD": "secret"})
+    assert r.returncode == 0, r.stderr
+    assert "--password" not in lauf("extract", "--help").stdout
+
+    stdin, stderr, getpass = sys.stdin, sys.stderr, sichtung.getpass.getpass
+    sys.stdin = sys.stderr = type("Tty", (), {"isatty": lambda self: True, "write": lambda self, s: None})()
+    try:
+        for answer, ok in (("secret", True), ("nope", False)):  # a wrong answer must not prompt again per file
+            prompts = []
+            sichtung.getpass.getpass = lambda prompt: prompts.append(prompt) or answer
+            with contextlib.redirect_stdout(None):
+                assert (sichtung.extract(locked, tmp / f"asked-{answer}") == 0) == ok
+            assert len(prompts) == 1, prompts
+        sys.stderr = io.StringIO()  # Windows: stdin=NUL claims to be a TTY, stderr is a pipe -> must not prompt
+        prompts = []
+        with contextlib.redirect_stdout(None):
+            assert sichtung.extract(locked, tmp / "no-console") != 0
+        assert not prompts, "prompted without a console"
+    finally:
+        sys.stdin, sys.stderr, sichtung.getpass.getpass = stdin, stderr, getpass
+
+    # Render limit (spec 5H): 40 megapixels; a page of 14400 pt x 14400 pt would need 467 MP at scale 1.5.
+    gross = tmp / "huge"
+    gross.mkdir()
+    c = canvas.Canvas(str(gross / "Huge.pdf"), pagesize=(14400, 14400))
+    c.drawString(72, 700, "x")
+    c.showPage(); c.save()
+    r = lauf("render", gross / "Huge.pdf", 1, tmp / "huge-png", "--scale", 1)
+    assert r.returncode != 0 and "0.43" in r.stderr and "Traceback" not in r.stderr, r.stderr
+    r = lauf("extract", gross, tmp / "huge-out")
+    assert r.returncode == 0, r.stdout + r.stderr
+    bild = json.loads((tmp / "huge-out" / "manifest.json").read_text(encoding="utf-8"))[0]["page_index"][0]["image"]
+    with Image.open(tmp / "huge-out" / bild) as png:
+        assert png.width * png.height <= 40_000_000, png.size
 
 print("Selbsttest bestanden")
