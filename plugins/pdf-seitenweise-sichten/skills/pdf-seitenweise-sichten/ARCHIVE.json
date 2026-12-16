@@ -1,11 +1,15 @@
 {
   "name": "pdf-seitenweise-sichten",
-  "version": "1.6.1",
-  "date": "2026-10-29",
+  "version": "1.7.0",
+  "date": "2026-12-16",
   "owner": "Sae-l",
   "source": "Installed Codex skill, created in the Formelsammlung project",
   "skill_sha256": "ee1540480ac246726b570fc9e26cedf877d8f42d080fa54c09a0a8d78f5e75d5",
   "checks": {
+    "real_pdf_flags_1_7_0": "PASS (2026-12-16; pdf.js test PDFs tracemonkey/TAMReview/alphatrans, 38 pages: flags checked visually on 16 pages, bullet false positive fixed in #28, tables with few rules often not flagged)",
+    "alt_migration_1_7_0": "PASS (2026-12-16; output of v1.6.1 code migrated with --alt: newly flagged unseen page reset to offen, seen page and unflagged page kept)",
+    "regression_red_green_1_7_0": "PASS (2026-12-16; each new selbsttest assertion fails on pre-fix code 18ab2d3 and passes on main)",
+    "scale_1_7_0": "PASS (2026-12-16; 3000 synthetic pages: extract 17.1 s, search 0.70 s, peak RSS 123 MB)",
     "formal_validation": "PASS (root and GitHub entry, quick_validate.py with isolated PyYAML 6.0.3, 2026-10-24)",
     "installed_copy_byte_equality": "NOT_PERFORMED (release does not modify local skill installations)",
     "independent_comprehensive_behavior_test": "NOT_PERFORMED",
