@@ -406,7 +406,15 @@ with tempfile.TemporaryDirectory() as tmp:
     dokument("Diagramme.pdf", 6, diagramm)
     dokument("Einseite.pdf", 1, diagramm)
     dokument("Folien.pdf", 5, folie)
+    def aufzaehlung(c, _):  # echter Fehlalarm aus pdf.js/tracemonkey.pdf: kleinere, versetzte Punkte und Fußnotensterne
+        for i, zeile in enumerate(("Erster Punkt der Liste", "Zweiter Punkt der Liste")):
+            c.setFont("Helvetica", 8); c.drawString(72, 703 - 16 * i, "•")
+            c.setFont("Helvetica", 11); c.drawString(80, 700 - 16 * i, zeile)
+        c.drawString(72, 650, "Autorin Muster")
+        c.setFont("Helvetica", 7); c.drawString(72 + c.stringWidth("Autorin Muster", "Helvetica", 11), 655, "*+")
+
     dokument("Einheiten.pdf", 1, einheiten)
+    dokument("Aufzaehlung.pdf", 1, aufzaehlung)
     faelle_out = tmp / "faellesichtung"
     r = lauf("extract", faelle, faelle_out)
     assert r.returncode == 0, r.stdout + r.stderr
@@ -418,6 +426,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "Grafik" in flags["Einseite.pdf"][0], "Diagramm auf Einzelseite übersehen"
     assert not any("Grafik" in f for f in flags["Folien.pdf"]), flags["Folien.pdf"]
     assert "Formel" in flags["Einheiten.pdf"][0], "Ohm-/Mikrozeichen übersehen"
+    assert "Formel" not in flags["Aufzaehlung.pdf"][0], "Aufzählungspunkt oder Fußnotenstern als Formel"
 
     # --alt: Eine Fachprüfung am Rohtext gilt nicht mehr, wenn die Seite neu als Formel/Grafik markiert wird
     # und das Original noch nicht angesehen wurde.

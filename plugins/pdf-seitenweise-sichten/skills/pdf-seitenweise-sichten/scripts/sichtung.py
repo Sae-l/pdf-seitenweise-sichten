@@ -54,7 +54,7 @@ def inhaltsarten(page, textpage):
     versetzt, vorher, tp = False, None, textpage.raw  # vorher: (Index, Schriftgröße) des letzten sichtbaren Zeichens
     x0, y0, x1, y1 = (ctypes.c_double() for _ in range(4))
     for i in range(textpage.count_chars()):
-        if chr(pdfium_c.FPDFText_GetUnicode(tp, i)).isspace():
+        if not chr(pdfium_c.FPDFText_GetUnicode(tp, i)).isalnum():  # Leerraum, Aufzählungspunkte, Fußnotensterne
             continue
         groesse = pdfium_c.FPDFText_GetFontSize(tp, i)
         if vorher and abs(groesse - vorher[1]) > .1 * max(groesse, vorher[1]):
