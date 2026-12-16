@@ -43,36 +43,37 @@ def quellverweis(source, md_ordner):
         return Path(source).resolve().as_posix()
 
 
-MATHE = re.compile("[∫∑∏√∂∇∆±×÷≤≥≈≠≡∞→⇒⇔∈∉⊂⊆∀∃α-ωΓΔΘΛΞΠΣΦΨΩ]")
+MATHE = re.compile("[∫∑∏√∂∇∆±×÷≤≥≈≠≡∞→⇒⇔∈∉⊂⊆∀∃α-ωΓΔΘΛΞΠΣΦΨΩµΩ]")  # mit Mikro- und Ohmzeichen
 
 
 def inhaltsarten(page, textpage):
-    """(Hoch-/Tiefstellung, großes Rasterbild, Anzahl Vektorpfade) einer Seite.
+    """(Hoch-/Tiefstellung, Lagen großer Rasterbilder, Anzahl Vektorpfade) einer Seite.
 
     Hoch-/Tiefstellungen gehen im Rohtext lautlos verloren (mc² → mc2, xᵢ → xi): kleinere Schrift
-    mit verschobener Grundlinie in derselben Zeile wie das vorige Zeichen."""
-    versetzt, vorher = False, None  # (Index, Schriftgröße) des letzten sichtbaren Zeichens
-    x, y0, y1 = ctypes.c_double(), ctypes.c_double(), ctypes.c_double()
+    direkt rechts neben dem vorigen Zeichen, Grundlinie leicht versetzt (nicht: nächste Zeile, Untertitel)."""
+    versetzt, vorher, tp = False, None, textpage.raw  # vorher: (Index, Schriftgröße) des letzten sichtbaren Zeichens
+    x0, y0, x1, y1 = (ctypes.c_double() for _ in range(4))
     for i in range(textpage.count_chars()):
-        if chr(pdfium_c.FPDFText_GetUnicode(textpage, i)).isspace():
+        if chr(pdfium_c.FPDFText_GetUnicode(tp, i)).isspace():
             continue
-        groesse = pdfium_c.FPDFText_GetFontSize(textpage, i)
+        groesse = pdfium_c.FPDFText_GetFontSize(tp, i)
         if vorher and abs(groesse - vorher[1]) > .1 * max(groesse, vorher[1]):
-            pdfium_c.FPDFText_GetCharOrigin(textpage, vorher[0], x, y0)
-            pdfium_c.FPDFText_GetCharOrigin(textpage, i, x, y1)
+            pdfium_c.FPDFText_GetCharOrigin(tp, vorher[0], x0, y0)
+            pdfium_c.FPDFText_GetCharOrigin(tp, i, x1, y1)
             gross = max(groesse, vorher[1])
-            if .15 * gross < abs(y1.value - y0.value) < gross:  # gleiche Zeile, aber versetzte Grundlinie
+            if 0 <= x1.value - x0.value < 2 * gross and .08 * gross < abs(y1.value - y0.value) < .6 * gross:
                 versetzt = True
                 break
         vorher = (i, groesse)
-    flaeche, bild, pfade = page.get_width() * page.get_height(), False, 0
+    flaeche, bilder, pfade = page.get_width() * page.get_height(), [], 0
     for obj in page.get_objects(filter=(pdfium_c.FPDF_PAGEOBJ_IMAGE, pdfium_c.FPDF_PAGEOBJ_PATH)):
         if obj.type == pdfium_c.FPDF_PAGEOBJ_PATH:
             pfade += 1
-        elif not bild:
-            links, unten, rechts, oben = obj.get_bounds()
-            bild = (rechts - links) * (oben - unten) > .02 * flaeche  # Logos und Icons zählen nicht
-    return versetzt, bild, pfade
+            continue
+        links, unten, rechts, oben = obj.get_bounds()
+        if (rechts - links) * (oben - unten) > .02 * flaeche:  # Logos und Icons zählen nicht
+            bilder.append((round(links), round(unten), round(rechts), round(oben)))
+    return versetzt, bilder, pfade
 
 
 INHALT = re.compile(r"(?im)^[ \t]*(?:Inhaltsverzeichnis|Inhalt|Contents|Table of Contents)[ \t]*:?[ \t]*$")
@@ -185,9 +186,10 @@ def alte_pruefungen(ordner):
                 bild = ausgabepfad(manifest.parent, seite["image"]) if seite.get("image") else None
                 key = (Path(doc["pdf"]).name, doc.get("sha256"), seite["page"])
                 value = (doc.get("sha256"), {k: seite[k] for k in STATUS if k in seite}, bild)
-                if key in alt and alt[key] != value:
+                if key in alt and alt[key][:3] != value:
                     raise ValueError(f"Mehrdeutige alte Prüfstände: {doc['pdf']}, Seite {seite['page']}")
-                alt[key] = value
+                alte_flags = alt[key][3] if key in alt else set()
+                alt[key] = (*value, alte_flags | set(seite["flags"]))
     return alt
 
 
@@ -225,8 +227,12 @@ def extract(quelle, ziel, alt_ordner=None, ueberschrift=None):
             arten.append(inhaltsarten(page, textpage))
             textpage.close()
             page.close()
-        # Pfade, die fast jede Seite trägt (Folienvorlage, Rahmen), machen noch keine Grafik.
-        pfadgrenze = max(15, 2 * statistics.median(a[2] for a in arten))
+        # Was mindestens die Hälfte der Seiten trägt (Folienvorlage, Rahmen, Hintergrundbild), ist noch keine Grafik.
+        # Die Obergrenze 60 schützt Dokumente, die nur aus Diagrammen bestehen; kurze Dokumente haben keine Vorlage.
+        kurz = len(arten) < 4
+        pfadgrenze = 15 if kurz else max(15, min(2 * statistics.median(a[2] for a in arten), 60))
+        bildzahl = collections.Counter(b for a in arten for b in set(a[1]))
+        vorlagenbilder = set() if kurz else {b for b, n in bildzahl.items() if n >= len(arten) / 2}
         # Zeilen auf mindestens der Hälfte der Seiten sind Kopf-/Fußzeilen und taugen nicht als Titel.
         zaehler = collections.Counter(z for t in texte for z in {l.strip() for l in t.splitlines() if l.strip()})
         wiederholt = {z for z, c in zaehler.items() if len(texte) >= 4 and c >= len(texte) / 2}
@@ -251,9 +257,9 @@ def extract(quelle, ziel, alt_ordner=None, ueberschrift=None):
             thin = len(re.sub(r"\s", "", raw)) < 80
             damaged = bool(re.search(r"[�-]", raw))
             tasks = bool(re.search(r"\b(Übung\w*|Aufgabe\w*|Beispiel\w*)\b", raw, re.I))
-            versetzt, rasterbild, pfade = arten[number - 1]
+            versetzt, rasterbilder, pfade = arten[number - 1]
             formel = versetzt or bool(MATHE.search(raw))
-            grafik = rasterbild or pfade >= pfadgrenze
+            grafik = any(b not in vorlagenbilder for b in rasterbilder) or pfade >= pfadgrenze
             flags = [label for yes, label in [(thin, "wenig Text"), (damaged, "Zeichen prüfen"), (formel, "Formel"),
                                               (grafik, "Grafik"), (tasks, "Aufgabe/Beispiel")] if yes]
             if answer_start_page is not None:
@@ -261,10 +267,13 @@ def extract(quelle, ziel, alt_ordner=None, ueberschrift=None):
             extracted += [f"## PDF-Seite {number}", "", "```text", raw.strip(), "```", ""]
             index.append(f"- S. {number}: {preview}" + (" [" + ", ".join(flags) + "]" if flags else ""))
             image, status = None, dict(STATUS)
-            alt_hash, alt_status, alt_bild = alt.get((source.name, hashwert, number), (None, None, None))
+            alt_hash, alt_status, alt_bild, alt_flags = alt.get((source.name, hashwert, number), (None, None, None, set()))
             if alt_status is not None and alt_hash == hashwert:
                 status.update(alt_status)
                 uebernommen += 1
+                # Eine Fachprüfung am Rohtext gilt nicht für Formeln/Grafiken, auf die erst jetzt hingewiesen wird.
+                if {"Formel", "Grafik"} & set(flags) - alt_flags and not status["original_image_viewed"]:
+                    status["subject_review"] = "offen"
                 if alt_bild and alt_bild.is_file():  # bereits angesehenes Bild hat Vorrang vor neuem Rendern
                     image = f"bilder/{source.stem}-S{number:03}{alt_bild.suffix}"
                     (ziel / image).write_bytes(alt_bild.read_bytes())

@@ -365,6 +365,72 @@ with tempfile.TemporaryDirectory() as tmp:
     assert ["Grafik" in p["flags"] for p in art] == [False, False, False, True], [p["flags"] for p in art]
     assert [bool(p["image"]) for p in art] == [True, True, False, True], "Verdachtsseiten nicht vorab gerendert"
 
+    # Review-Befunde PR #27: Titel/Untertitel ist keine Hochstellung; kleine LaTeX-Tiefstellung (0,15 em) zählt;
+    # reine Diagramm-Dokumente und Einzelseiten verlieren [Grafik] nicht; Folienhintergrund ist keine Grafik.
+    faelle = tmp / "faelle"
+    faelle.mkdir()
+
+    def dokument(name, seiten, zeichne):
+        c = canvas.Canvas(str(faelle / name))
+        for nummer in range(seiten):
+            zeichne(c, nummer)
+            c.setFont("Helvetica", 11)
+            for i in range(6):
+                c.drawString(72, 500 - 16 * i, f"Fließtext Zeile {i} mit ausreichend vielen Zeichen für eine Seite.")
+            c.showPage()
+        c.save()
+
+    def titel(c, _):
+        c.setFont("Helvetica-Bold", 32); c.drawString(72, 700, "Kapitel Mechanik")
+        c.setFont("Helvetica", 20); c.drawString(72, 672, "Kraft und Bewegung")
+
+    def tief_klein(c, _):
+        c.setFont("Helvetica", 10); c.drawString(72, 700, "Messwert x")
+        c.setFont("Helvetica", 7); c.drawString(72 + c.stringWidth("Messwert x", "Helvetica", 10), 698.5, "i")
+
+    def diagramm(c, _):
+        for i in range(100):
+            c.line(100 + 3 * i, 600, 100 + 3 * i, 600 + (i * 7) % 90)
+
+    hintergrund = tmp / "hintergrund.png"
+    Image.new("RGB", (60, 80), "white").save(hintergrund)
+
+    def folie(c, _):
+        c.drawImage(str(hintergrund), 0, 0, width=595, height=842)
+
+    def einheiten(c, _):
+        c.setFont("Helvetica", 11); c.drawString(72, 700, "Widerstand 5 Ω, Kapazität 3 µF")
+
+    dokument("Titel.pdf", 2, titel)
+    dokument("Tiefklein.pdf", 1, tief_klein)
+    dokument("Diagramme.pdf", 6, diagramm)
+    dokument("Einseite.pdf", 1, diagramm)
+    dokument("Folien.pdf", 5, folie)
+    dokument("Einheiten.pdf", 1, einheiten)
+    faelle_out = tmp / "faellesichtung"
+    r = lauf("extract", faelle, faelle_out)
+    assert r.returncode == 0, r.stdout + r.stderr
+    flags = {d["pdf"]: [p["flags"] for p in d["page_index"]]
+             for d in json.loads((faelle_out / "manifest.json").read_text(encoding="utf-8"))}
+    assert not any("Formel" in f for f in flags["Titel.pdf"]), flags["Titel.pdf"]
+    assert "Formel" in flags["Tiefklein.pdf"][0], "kleine Tiefstellung übersehen"
+    assert all("Grafik" in f for f in flags["Diagramme.pdf"]), flags["Diagramme.pdf"]
+    assert "Grafik" in flags["Einseite.pdf"][0], "Diagramm auf Einzelseite übersehen"
+    assert not any("Grafik" in f for f in flags["Folien.pdf"]), flags["Folien.pdf"]
+    assert "Formel" in flags["Einheiten.pdf"][0], "Ohm-/Mikrozeichen übersehen"
+
+    # --alt: Eine Fachprüfung am Rohtext gilt nicht mehr, wenn die Seite neu als Formel/Grafik markiert wird
+    # und das Original noch nicht angesehen wurde.
+    alt_manifest = json.loads((art_out / "manifest.json").read_text(encoding="utf-8"))
+    alt_manifest[0]["page_index"][0].update(flags=[], text_read=True, subject_review="fachlich-geprüft")
+    alt_manifest[0]["page_index"][2].update(text_read=True, subject_review="fachlich-geprüft")
+    (art_out / "manifest.json").write_text(json.dumps(alt_manifest, ensure_ascii=False), encoding="utf-8")
+    r = lauf("extract", art_source, tmp / "artneu", "--alt", art_out)
+    assert r.returncode == 0, r.stdout + r.stderr
+    neu = json.loads((tmp / "artneu" / "manifest.json").read_text(encoding="utf-8"))[0]["page_index"]
+    assert neu[0]["text_read"] is True and neu[0]["subject_review"] == "offen", neu[0]
+    assert neu[2]["subject_review"] == "fachlich-geprüft", "unveränderte Seite verlor ihren Prüfstatus"
+
     sys.path.insert(0, str(SKRIPT.parent))
     from sichtung import trennung
     assert trennung("Verarbei\ufffetung der Commit\ufffeNachricht") == "Verarbeitung der Commit-Nachricht"

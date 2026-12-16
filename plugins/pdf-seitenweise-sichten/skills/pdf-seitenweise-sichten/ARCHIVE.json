@@ -4,7 +4,7 @@
   "date": "2026-10-29",
   "owner": "Sae-l",
   "source": "Installed Codex skill, created in the Formelsammlung project",
-  "skill_sha256": "7a471fced2a11afe3f752b0dd6f36c64c2bb07641cf8d17d992e0a4bc8ee8fa0",
+  "skill_sha256": "a82bed1245929e31c7d5f876dba47af38faa290e483284ba7773354f429d4c9a",
   "checks": {
     "formal_validation": "PASS (root and GitHub entry, quick_validate.py with isolated PyYAML 6.0.3, 2026-10-24)",
     "installed_copy_byte_equality": "NOT_PERFORMED (release does not modify local skill installations)",
