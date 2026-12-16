@@ -2,7 +2,7 @@
 # Junctions brauchen keine Adminrechte. Zielbasis ist für getrennte Profile und Installationstests optional.
 param([string]$Zielbasis = $HOME)
 $ErrorActionPreference = 'Stop'
-$Name = 'pdf-seitenweise-sichten'
+$Name = 'pagecite'
 $Src = $PSScriptRoot
 $Konflikte = 0
 

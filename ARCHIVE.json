@@ -1,10 +1,10 @@
 {
-  "name": "pdf-seitenweise-sichten",
+  "name": "pagecite",
   "version": "1.7.0",
   "date": "2026-12-16",
   "owner": "Sae-l",
   "source": "Installed Codex skill, created in the Formelsammlung project",
-  "skill_sha256": "ee1540480ac246726b570fc9e26cedf877d8f42d080fa54c09a0a8d78f5e75d5",
+  "skill_sha256": "08f0dce930694835187390b50864f84e0728f942a4f41095c0a258797c21d03a",
   "checks": {
     "real_pdf_flags_1_7_0": "PASS (2026-12-16; pdf.js test PDFs tracemonkey/TAMReview/alphatrans, 38 pages: flags checked visually on 16 pages, bullet false positive fixed in #28, tables with few rules often not flagged)",
     "alt_migration_1_7_0": "PASS (2026-12-16; output of v1.6.1 code migrated with --alt: newly flagged unseen page reset to offen, seen page and unflagged page kept)",

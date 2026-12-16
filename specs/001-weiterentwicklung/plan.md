@@ -1,4 +1,4 @@
-# DocuLoupe 001 – Umsetzungsplan
+# PageCite 001 – Umsetzungsplan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -39,7 +39,7 @@
 | 1 | **A Flags** | Tasks A1–A2 | Rang 1 im Schaden: `mc² → mc2` | Woche 1, 1 h | PR #27 gemergt ✅; Release 1.7.0 offen |
 | 2 | **B Auswertung** | Tasks B1–B5 | Fortschritt belegen, Schwellen kalibrieren | Woche 1–2, 5 h | CI führt synthetische Auswertung mit `--schwellen` aus; DocLayNet-Bericht im Vault |
 | 3 | **H Robustheit + Sicherheit** | eigener Detailplan (TDD) nach spec §5H | Rang 2 im Schaden: Abbruch | Woche 3, 3 h | Testordner mit intakter, abgeschnittener, verschlüsselter (mit/ohne Passwort) und leerer PDF: intakte + entschlüsselte indiziert, Rest als Fehler, Exit ≠ 0, kein Restordner; 1.8.0 |
-| 4 | **C DocuLoupe + Englisch** | eigener Detailplan; Nutzer benennt Repo um | Name früh, solange keine Nutzer betroffen | Woche 4, 2–3 h | `plattformtest.py` grün; Installation über neuen Marketplace-Namen in Claude Code geprüft; 2.0.0 |
+| 4 | **C PageCite + Englisch** | eigener Detailplan; Nutzer benennt Repo um | Name früh, solange keine Nutzer betroffen | Woche 4, 2–3 h | `plattformtest.py` grün; Installation über neuen Marketplace-Namen in Claude Code geprüft; 2.0.0 |
 | 5 | **D Überblick** | eigener Detailplan; `Ueberblick.md`, `get_toc()`, Kürzungsreihenfolge spec §5D | 3 000 Seiten → 335 062 Zeichen Index | Woche 5, 2 h | Worst-Case-Test (500 Dokumente, lange Namen, 40 Lesezeichen) ≤ 3 000 Zeichen; Skalierungslauf innerhalb der Grenzen; 2.1.0 |
 | 6 | **E Teiltreffer** | eigener Detailplan | weniger Suchaufrufe | Woche 5, 1,5 h | Suchaufrufe/Frage nicht schlechter, Z4 erfüllt; 2.2.0 |
 | 7 | **F OCR-Spike** | Branch `spike/ocr-paddleocr-vl`, Nutzerrechner | Scans gehören zum Ziel | Woche 6, 2 h, dann Stopp | Ergebnis im Vault; bei Erfolg Spezifikation 002 |

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Erzeugt das Plugin-Paket für Claude Code und Codex/ChatGPT aus den Quelldateien im Repository.
 
-  python scripts/plugin_paket.py           # plugins/pdf-seitenweise-sichten/ neu erzeugen
+  python scripts/plugin_paket.py           # plugins/pagecite/ neu erzeugen
   python scripts/plugin_paket.py --check   # nur prüfen, ob das eingecheckte Paket aktuell ist
 
 Das Paket ist eine erzeugte Kopie: nur an der Quelle (SKILL.md, scripts/, references/) ändern.
@@ -12,9 +12,8 @@ from pathlib import Path
 from install_projekt import NAME, ROOT, kopiere_skill
 
 ZIEL = ROOT / "plugins" / NAME
-BESCHREIBUNG = ("Token-sparing page-by-page review of local PDFs (lecture slides, exercise sheets, formula collections): "
-                "page index, per-page Markdown, targeted original-page rendering. "
-                "PDF-Unterlagen tokensparsam seitenweise sichten.")
+BESCHREIBUNG = ("PageCite: token-efficient, page-cited review of local PDFs (slides, exercise sheets, manuals, papers): "
+                "page index, per-page Markdown, flags for formulas and graphics, targeted original-page rendering.")
 
 
 def bauen(ziel):

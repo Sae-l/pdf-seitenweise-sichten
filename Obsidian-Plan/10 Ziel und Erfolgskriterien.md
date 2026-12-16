@@ -13,7 +13,7 @@ tags: ["pdf-sichtung", "ziel"]
 
 ## Zweck
 
-**pdf-seitenweise-sichten** ist ein projektunabhängiger Agent-Skill mit lokalem Python-Werkzeug. Er erschließt die PDF-Referenzen eines beliebigen Projekts **einmal lokal**: Rohtext pro Seite als Markdown, Originalseiten als Bilder und ein Index, der zeigt, was wo steht. Danach lädt die KI pro Frage nur die passenden Treffer, Seiten und Bilder statt ganzer PDFs. Inhalte bleiben mit Dokument und PDF-Seite belegbar; Formeln, Tabellen und Diagramme werden am Original geprüft.
+**pagecite** ist ein projektunabhängiger Agent-Skill mit lokalem Python-Werkzeug. Er erschließt die PDF-Referenzen eines beliebigen Projekts **einmal lokal**: Rohtext pro Seite als Markdown, Originalseiten als Bilder und ein Index, der zeigt, was wo steht. Danach lädt die KI pro Frage nur die passenden Treffer, Seiten und Bilder statt ganzer PDFs. Inhalte bleiben mit Dokument und PDF-Seite belegbar; Formeln, Tabellen und Diagramme werden am Original geprüft.
 
 Begriffe: [[15 Glossar]].
 
@@ -62,7 +62,7 @@ Von der KI geschriebene Seitenzusammenfassungen sind eine spätere Option, kein 
 | Z3 | Richtige Fundstelle (Dokument und PDF-Seite) bei mindestens 9 von 10 Fragen | Vorher festgelegte erwartete Fundstellen |
 | Z4 | Ohne Fundstelle meldet der Agent „nicht gefunden“ samt Suchgrenze | Mindestens eine Testfrage ohne Fundstelle |
 
-**Gemischter Testsatz:** eine Formelsammlung, Vorlesungsfolien, ein reiner Scan und ein PDF ohne Lehrbezug, beispielsweise ein Datenblatt. Testfragen und Messung: Karte [PDF-Pipeline über v1.3.0 hinaus](https://github.com/Sae-l/pdf-seitenweise-sichten/issues/3). Z1–Z4 sind noch nicht gemessen.
+**Gemischter Testsatz:** eine Formelsammlung, Vorlesungsfolien, ein reiner Scan und ein PDF ohne Lehrbezug, beispielsweise ein Datenblatt. Testfragen und Messung: Karte [PDF-Pipeline über v1.3.0 hinaus](https://github.com/Sae-l/pagecite/issues/3). Z1–Z4 sind noch nicht gemessen.
 
 ### Abnahme v1.3.0 (historisch)
 

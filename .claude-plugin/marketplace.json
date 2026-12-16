@@ -6,9 +6,9 @@
   },
   "plugins": [
     {
-      "name": "pdf-seitenweise-sichten",
-      "source": "./plugins/pdf-seitenweise-sichten",
-      "description": "Lokale PDFs tokensparsam seitenweise sichten: Seitenindex, Markdown je Seite, gezielte Originalseiten."
+      "name": "pagecite",
+      "source": "./plugins/pagecite",
+      "description": "Token-efficient, page-cited review of local PDFs: page index, Markdown per page, targeted original pages."
     }
   ]
 }

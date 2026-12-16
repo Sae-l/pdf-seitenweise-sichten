@@ -54,8 +54,8 @@ jobs:
         if: ${{ !inputs.publish_existing }}
         run: |
           mkdir -p dist
-          git archive --format=zip --prefix=pdf-seitenweise-sichten/ \
-            --output="dist/pdf-seitenweise-sichten-${RELEASE_TAG}.zip" \
+          git archive --format=zip --prefix=pagecite/ \
+            --output="dist/pagecite-${RELEASE_TAG}.zip" \
             "$GITHUB_SHA" SKILL.md LICENSE scripts references ARCHIVE.json
           cd dist && sha256sum *.zip > SHA256SUMS
       - name: Release-Entwurf anlegen
@@ -80,8 +80,8 @@ jobs:
           from pathlib import Path
           tag = os.environ['RELEASE_TAG']
           paths = subprocess.check_output(['git', 'ls-tree', '-r', '--name-only', tag, '--', 'SKILL.md', 'LICENSE', 'scripts', 'references', 'ARCHIVE.json'], text=True).splitlines()
-          prefix = 'pdf-seitenweise-sichten/'
-          with zipfile.ZipFile(Path('downloaded') / f'pdf-seitenweise-sichten-{tag}.zip') as archive:
+          prefix = 'pagecite/'
+          with zipfile.ZipFile(Path('downloaded') / f'pagecite-{tag}.zip') as archive:
               files = [entry.filename for entry in archive.infolist() if not entry.is_dir()]
               assert len(files) == len(set(files)), 'Doppelte ZIP-Einträge'
               assert set(files) == {prefix + path for path in paths}, 'ZIP-Dateiliste weicht vom Tag ab'

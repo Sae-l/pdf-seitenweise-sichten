@@ -1,4 +1,4 @@
-# Spezifikation 001: DocuLoupe – vertrauenswürdige PDF-Sichtung für große Projekte
+# Spezifikation 001: PageCite – vertrauenswürdige PDF-Sichtung für große Projekte
 
 Stand: 16.12.2026 · Status: mit dem Nutzer abgestimmt (Befragung in drei Runden) · Spec-Kit-Schema (`spec.md` → `plan.md` → Issues)
 
@@ -24,7 +24,7 @@ Stand: 16.12.2026 · Status: mit dem Nutzer abgestimmt (Befragung in drei Runden
 - G3 Robustheit: keine Datei stoppt den Lauf; keine halben Ausgaben; verschlüsselte PDFs mit Passwort lesbar.
 - G4 Großbestände: erster Lesezugriff ≤ 3 000 Zeichen, unabhängig von der Seitenzahl.
 - G5 Sicherheit: PDF-Inhalt bleibt Daten; begrenzter Ressourcenverbrauch; Passwörter nie in Argumenten oder Ausgaben.
-- G6 Internationale Nutzbarkeit: Name **DocuLoupe**, Dokumentation und `SKILL.md` auf Englisch.
+- G6 Internationale Nutzbarkeit: Name **PageCite**, Dokumentation und `SKILL.md` auf Englisch.
 - G7 OCR-Entscheidung auf Grundlage eigener Messung.
 
 **Nicht-Ziele:** andere Formate (geparkt bis G1–G7 erreicht); Cloud-Dienste mit Dokumentversand; Embeddings; SQLite-FTS5 (geparkt bis `search` > 2 s im Skalierungslauf); grafische Oberfläche; Umbenennen der JSON-Felder der CLI (`treffer`, `pdf_seite` …).
@@ -50,10 +50,10 @@ Stand: 16.12.2026 · Status: mit dem Nutzer abgestimmt (Befragung in drei Runden
 | 5 | Großbestände | **zusätzliche Datei `Ueberblick.md`**, kein neues Indexformat |
 | 6 | Umbenennung | früh, direkt nach A und H |
 | 7 | OCR-Installationsgröße | großes optionales Extra (torch) akzeptiert; Kern bleibt schlank |
-| 8 | Name | **DocuLoupe**, Repository `doculoupe` (Docufy verworfen: DOCUFY GmbH, Technische Dokumentation; Doculab/Doculoop verworfen: Doculabs-Marke, DocsLoop) |
+| 8 | Name | **PageCite**, Repository `pagecite` (16.12.2026: DocuLoupe auf Wunsch des Nutzers zu lang; PageCite ohne Treffer auf skills.sh und ohne gleichnamige Software; Docufy verworfen: DOCUFY GmbH, Technische Dokumentation; Doculab/Doculoop verworfen: Doculabs-Marke, DocsLoop) |
 | 9 | Handbeschriftung | **keine**; Wahrheit aus DocLayNet (menschlich annotiert) + synthetische Fälle |
 | 10 | Fehler einer Datei | weiterlaufen, Fehler mit Grund in Manifest/Index, **Exit ≠ 0** |
-| 11 | Verschlüsselte PDFs | lesen mit Passwort aus `DOCULOUPE_PASSWORD` oder verdeckter Eingabe (`getpass`, nur interaktiv); nie als Argument; ein Passwort je Lauf; Warnhinweis „Klartext im Ausgabeordner“ |
+| 11 | Verschlüsselte PDFs | lesen mit Passwort aus `PAGECITE_PASSWORD` oder verdeckter Eingabe (`getpass`, nur interaktiv); nie als Argument; ein Passwort je Lauf; Warnhinweis „Klartext im Ausgabeordner“ |
 | 12 | Sprache | `README.md` + `SKILL.md` Englisch ab 2.0.0, `README.de.md` Deutsch; CLI-Felder unverändert |
 
 ## 5. Arbeitspakete
@@ -76,8 +76,8 @@ Stand: 16.12.2026 · Status: mit dem Nutzer abgestimmt (Befragung in drei Runden
 - Pixelobergrenze beim Rendern (40 Megapixel); Übermaß → Fehler mit größtem zulässigem Maßstab.
 - Abschnitt „Security“ in der README: Bedrohungen (bösartige PDF, Prompt-Injection im Text, Pfadflucht, Ressourcenerschöpfung, Klartext entschlüsselter Inhalte), Schutz, Grenzen; Review `ecc:security-review`.
 
-### C. Umbenennung zu DocuLoupe + Englisch – 2.0.0
-Alle Vorkommen außer `docs/releases/*` und alten CHANGELOG-Einträgen; Plugin-/Marketplace-Namen, `.github/skills/doculoupe/`, Installer, Release-ZIP-Präfix, `ARCHIVE.json`, Prüfsummen. README-Dateien: Inhalt von `README.en.md` wird zu `README.md` (Englisch, Einstieg); das bisherige deutsche `README.md` wird zu `README.de.md`; `README.en.md` entfällt. Die Regel in `AGENTS.md` lautet danach „`README.de.md` inhaltlich parallel zu `README.md`“. `SKILL.md` englisch, Vault bleibt deutsch. Der Nutzer benennt das GitHub-Repository um (Weiterleitung der alten URL). Migrationshinweis mit neuen Installationsbefehlen.
+### C. Umbenennung zu PageCite + Englisch – 2.0.0
+Alle Vorkommen außer `docs/releases/*` und alten CHANGELOG-Einträgen; Plugin-/Marketplace-Namen, `.github/skills/pagecite/`, Installer, Release-ZIP-Präfix, `ARCHIVE.json`, Prüfsummen. README-Dateien: Inhalt von `README.en.md` wird zu `README.md` (Englisch, Einstieg); das bisherige deutsche `README.md` wird zu `README.de.md`; `README.en.md` entfällt. Die Regel in `AGENTS.md` lautet danach „`README.de.md` inhaltlich parallel zu `README.md`“. `SKILL.md` englisch, Vault bleibt deutsch. Der Nutzer benennt das GitHub-Repository um (Weiterleitung der alten URL). Migrationshinweis mit neuen Installationsbefehlen.
 
 ### D. Großbestände – 2.1.0
 `Ueberblick.md` mit harter Grenze 3 000 Zeichen für jede Eingabe: Kopfzeile (Anzahl Dokumente, Seiten, Fehler, Flag-Summen) und je Dokument eine Zeile (Name, Seitenzahl, Flag-Zählungen, Fehler, Link zum Indexabschnitt), danach Gliederung aus `get_toc()`. Passt es nicht, wird in fester Reihenfolge gekürzt: erst Gliederungsebene 2, dann Ebene 1, dann Dokumentzeilen ab dem Ende; Namen über 60 Zeichen werden mit „…“ gekürzt. Am Schluss steht immer eine Zeile „N weitere Dokumente/Gliederungseinträge: siehe Seitenindex.md“. Kopfzeile und Link auf `Seitenindex.md` entfallen nie. Test im schlimmsten Fall: 500 Dokumente mit 120 Zeichen langen Namen und je 40 Lesezeichen → ≤ 3 000 Zeichen und vollständige Kopfzeile. `SKILL.md`: zuerst `Ueberblick.md` oder `search`. Skalierungslauf (3 000 synthetische Seiten, lokal): `extract` ≤ 60 s, RAM ≤ 500 MB, `search` ≤ 2 s.
