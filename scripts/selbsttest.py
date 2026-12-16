@@ -584,4 +584,18 @@ with tempfile.TemporaryDirectory() as tmp:
     finally:
         sys.stdin, sichtung.getpass.getpass = stdin, getpass
 
+    # Render limit (spec 5H): 40 megapixels; a page of 14400 pt x 14400 pt would need 467 MP at scale 1.5.
+    gross = tmp / "huge"
+    gross.mkdir()
+    c = canvas.Canvas(str(gross / "Huge.pdf"), pagesize=(14400, 14400))
+    c.drawString(72, 700, "x")
+    c.showPage(); c.save()
+    r = lauf("render", gross / "Huge.pdf", 1, tmp / "huge-png", "--scale", 1)
+    assert r.returncode != 0 and "0.43" in r.stderr and "Traceback" not in r.stderr, r.stderr
+    r = lauf("extract", gross, tmp / "huge-out")
+    assert r.returncode == 0, r.stdout + r.stderr
+    bild = json.loads((tmp / "huge-out" / "manifest.json").read_text(encoding="utf-8"))[0]["page_index"][0]["image"]
+    with Image.open(tmp / "huge-out" / bild) as png:
+        assert png.width * png.height <= 40_000_000, png.size
+
 print("Selbsttest bestanden")

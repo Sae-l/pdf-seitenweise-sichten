@@ -351,7 +351,7 @@ def _extract_in(quelle, ziel, alt_ordner, ueberschrift):
             if image is None and (thin or damaged or formel or grafik):
                 image = f"bilder/{source.stem}-S{number:03}.png"
                 page = document[number - 1]
-                page.render(scale=1.5).to_pil().save(ziel / image)
+                page.render(scale=min(1.5, groesster_massstab(page))).to_pil().save(ziel / image)
                 page.close()
             pages.append(dict(page=number, characters=len(raw), flags=flags, image=image, **status))
         target = ziel / "md" / f"{source.stem}.md"
@@ -459,6 +459,14 @@ def check(ziel, quelle=None, allow_unreadable=False):
     return probleme if allow_unreadable else probleme + unlesbar
 
 
+MAX_PIXEL = 40_000_000  # spec 5H: one rendered page must not exhaust memory
+
+
+def groesster_massstab(page):
+    """Largest scale that keeps the page within MAX_PIXEL, rounded down to 2 decimals."""
+    return math.floor(100 * math.sqrt(MAX_PIXEL / max(page.get_width() * page.get_height(), 1))) / 100
+
+
 def render(pdf, seite, ziel, scale):
     if not math.isfinite(scale) or not 0 < scale <= 6:
         raise ValueError("Rendermaßstab muss größer 0 und höchstens 6 sein")
@@ -468,6 +476,9 @@ def render(pdf, seite, ziel, scale):
     with pdfium.PdfDocument(str(pdf), password=os.environ.get("PAGECITE_PASSWORD")) as doc:
         if not 1 <= seite <= len(doc):
             raise ValueError(f"Seite {seite} außerhalb 1–{len(doc)}")
+        grenze = groesster_massstab(doc[seite - 1])
+        if scale > grenze:
+            raise ValueError(f"Seite zu groß für Maßstab {scale}: höchstens --scale {grenze} (40 Megapixel)")
         ziel.mkdir(parents=True, exist_ok=True)
         out = ausgabepfad(ziel, f"{Path(pdf).stem}-S{seite:03}.png")
         meta = ausgabepfad(ziel, out.stem + ".json")
