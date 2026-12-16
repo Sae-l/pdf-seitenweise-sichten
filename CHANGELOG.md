@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- Neue Seitenflags `[Formel]` und `[Grafik]`; diese Seiten werden bei `extract` vorab gerendert. Bisher wurde `E = mc²` lautlos zu `E = mc2` und `xᵢ` zu `xi`, ohne Flag und ohne Bild. `[Formel]` erkennt Hoch-/Tiefstellung über Schriftgröße und Grundlinie im Text von pdfium sowie Mathezeichen; `[Grafik]` ein Rasterbild über 2 % der Seitenfläche oder mindestens doppelt so viele Vektorpfade wie der Dokumentmedian (mindestens 15). Fußnotenzeichen können ebenfalls `[Formel]` auslösen; im Zweifel wird eher ein Bild zu viel als zu wenig erzeugt. Kosten am synthetischen Messsatz (490 Seiten): Erkennung ca. 9 ms je Seite, Index +3 Zeichen je Seite. Bestehende Sichtungen erhalten die Flags erst nach Neuextraktion in einen neuen Ordner (`--alt` übernimmt den Prüfstatus). Regressionstest ergänzt.
+
 - `README.en.md`: englische Projektübersicht mit Schnellstart, Agent-Installation, Befehlen, Prüfnachweisen und Grenzen; Sprachlinks in beiden READMEs.
 
 ## 1.6.1 — 2026-10-29

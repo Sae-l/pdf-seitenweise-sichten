@@ -332,6 +332,39 @@ with tempfile.TemporaryDirectory() as tmp:
     assert r.returncode == 0, r.stdout + r.stderr
     assert "\ufffe" not in (trenn_out / "md" / "Trennung.md").read_text(encoding="utf-8"), "U+FFFE im Markdown"
     assert json.loads(lauf("search", trenn_out, "Codezeile").stdout)["gesamt"] == 1, "getrenntes Wort nicht gefunden"
+    # Hoch-/Tiefstellungen gehen im Rohtext verloren (mc² → mc2): Seite als Formel markieren und vorab rendern.
+    # Pfade einer Folienvorlage auf jeder Seite sind keine Grafik, ein Diagramm mit vielen Pfaden schon.
+    art_source = tmp / "inhaltsarten"
+    art_source.mkdir()
+    c = canvas.Canvas(str(art_source / "Arten.pdf"))
+    for seite in ("hoch", "tief", "normal", "diagramm"):
+        for i in range(20):  # Vorlage: Rahmenlinien auf jeder Seite
+            c.line(20 + i, 20, 20 + i, 30)
+        c.setFont("Helvetica", 12)
+        for i in range(8):
+            c.drawString(72, 600 - 18 * i, f"Fließtext Zeile {i} mit ausreichend vielen Zeichen für eine volle Seite.")
+        if seite == "hoch":
+            c.drawString(72, 760, "Energie E = mc")
+            c.setFont("Helvetica", 8)
+            c.drawString(72 + c.stringWidth("Energie E = mc", "Helvetica", 12), 766, "2")
+        elif seite == "tief":
+            c.drawString(72, 760, "Messwert x")
+            c.setFont("Helvetica", 8)
+            c.drawString(72 + c.stringWidth("Messwert x", "Helvetica", 12), 756, "i")
+        elif seite == "diagramm":
+            for i in range(60):
+                c.line(100 + 5 * i, 300, 100 + 5 * i, 300 + (i * 7) % 120)
+        c.showPage()
+    c.save()
+    art_out = tmp / "artsichtung"
+    r = lauf("extract", art_source, art_out)
+    assert r.returncode == 0, r.stdout + r.stderr
+    art = json.loads((art_out / "manifest.json").read_text(encoding="utf-8"))[0]["page_index"]
+    assert "mc2" in (art_out / "md" / "Arten.md").read_text(encoding="utf-8"), "Testannahme: Hochstellung geht verloren"
+    assert ["Formel" in p["flags"] for p in art] == [True, True, False, False], [p["flags"] for p in art]
+    assert ["Grafik" in p["flags"] for p in art] == [False, False, False, True], [p["flags"] for p in art]
+    assert [bool(p["image"]) for p in art] == [True, True, False, True], "Verdachtsseiten nicht vorab gerendert"
+
     sys.path.insert(0, str(SKRIPT.parent))
     from sichtung import trennung
     assert trennung("Verarbei\ufffetung der Commit\ufffeNachricht") == "Verarbeitung der Commit-Nachricht"
