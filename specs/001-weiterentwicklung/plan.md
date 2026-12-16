@@ -1,156 +1,132 @@
-# Weiterentwicklung 001 – Umsetzungsplan
+# DocuLoupe 001 – Umsetzungsplan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Ein Werkzeug, dem jeder Nutzer bei PDFs jeder Größe und jedes Inhalts vertrauen kann: erst messbar machen (B), dann genauer (A), robust und sicher (H), umbenennen (C), große Bestände klein halten (D), Suche verbessern (E), OCR nur nach bestandener Messung (F).
+**Goal:** Ein PDF-Werkzeug, dem jeder Nutzer bei beliebiger Größe und beliebigem Inhalt vertrauen kann – genauer (A), messbar (B), robust und sicher (H), international (C), sparsam bei Großbeständen (D, E), OCR nur nach Messung (F).
 
-**Architecture:** Kernwerkzeug `scripts/sichtung.py` bleibt eine Datei mit `pypdfium2` + `Pillow`. Messung lebt getrennt in `eval/` (nur Entwicklung, nicht im Release-ZIP oder Plugin-Paket) und nutzt `evidence-first/lib/scoring.py`. Jedes Paket = eigener Branch + PR auf das geschützte `main`.
+**Architecture:** `scripts/sichtung.py` bleibt eine Datei mit `pypdfium2` + `Pillow`. Messung liegt in `eval/` (nicht im Release-ZIP, nicht im Plugin-Paket). Jedes Paket = eigener Branch + PR auf das geschützte `main`.
 
-**Tech Stack:** Python 3.12 (CI), Standardbibliothek `unittest`, `pypdfium2`, `Pillow`, `reportlab` (nur Tests), GitHub Actions.
+**Tech Stack:** Python 3.12, `unittest`, `pypdfium2`, `Pillow`, `reportlab` (nur Tests/Generator), GitHub Actions.
 
 **Spec:** [spec.md](spec.md)
 
 ## Global Constraints
 
-- Nie auf `main` arbeiten; Branch-Namen `feat/…`, `fix/…`, `docs/…`, `spike/…`; Merge nur per PR mit grüner CI (Ubuntu + Windows).
-- Kernwerkzeug: keine neue Laufzeitabhängigkeit außer `pypdfium2` und `Pillow`.
-- Nach Änderungen an `SKILL.md`, `scripts/`, `references/`, `ARCHIVE.json`: `python scripts/plugin_paket.py` → `python scripts/pruefsummen.py --fix` → erneut `python scripts/plugin_paket.py`; `plugins/` nie von Hand.
-- Neue versionierte Dateien zuerst als Zeile in `SHA256SUMS` eintragen, dann `pruefsummen.py --fix`.
-- Zeilenenden unverändert (`.gitattributes: * -text`): `CHANGELOG.md`, `SKILL.md` CRLF; Python LF.
-- Keine Kursunterlagen oder echte Sichtungen ins Repository; Tests nutzen synthetische PDFs (`reportlab`).
-- `CHANGELOG.md` → „Unveröffentlicht“; `README.en.md` parallel zu `README.md`.
-- Schwellen aus spec.md §5B gelten wörtlich: Formel-Recall ≥ 0,95, Präzision ≥ 0,50; Grafik-Recall ≥ 0,90, Präzision ≥ 0,50; Z3 ≥ 9/10; E1 ≤ 116 Zeichen/Seite.
-- Zeitbudget 5–8 h/Woche; jede Phase hat eine Stoppregel.
+- Nie auf `main` arbeiten; Branches `feat/…`, `fix/…`, `docs/…`, `spike/…`; Merge nur per PR mit grüner CI (Ubuntu + Windows).
+- Kernwerkzeug ohne neue Laufzeitabhängigkeit.
+- Nach Änderungen an `SKILL.md`, `scripts/`, `references/`, `ARCHIVE.json`: `python scripts/plugin_paket.py` → `python scripts/pruefsummen.py --fix` → `python scripts/plugin_paket.py`.
+- Neue versionierte Dateien zuerst in `SHA256SUMS` eintragen, dann `pruefsummen.py --fix`.
+- Zeilenenden unverändert: `CHANGELOG.md`, `SKILL.md` CRLF; Python LF.
+- Keine echten Unterlagen und keine DocLayNet-Dateien im Repository (`eval/lokal/` in `.gitignore`).
+- Schwellen wörtlich aus spec §5B.
+- Passwörter nie als CLI-Argument, nie in Manifest, Index oder Ausgabe.
 
 ## Review Focus
 
-1. Label verweist auf PDF/Seite, die nicht im Manifest steht (Tippfehler) → klarer Fehler mit Name und Seite, nie stilles „falsch negativ“. Test in Task 2.
-2. Label auf ein byte-identisches Duplikat (`duplicate_of`, ohne `page_index`) → wird auf das Original abgebildet. Test in Task 2.
-3. Keine positiven Labels für ein Flag → Recall `None`, kein `ZeroDivisionError`; Schwellenprüfung meldet „nicht messbar“ statt „bestanden“. Tests in Tasks 2 und 5.
-4. PDF-Namen mit Umlauten/Leerzeichen und unterschiedlicher Unicode-Normalform (macOS NFD vs. NFC) → gleiche Zuordnung. Test in Task 2.
-5. Frage ohne erwartete Fundstelle, aber `seiten_ausgeblendet > 0` → zählt nicht als korrekt „nicht gefunden“, sondern als „Suchgrenze“. Test in Task 4.
+1. Label verweist auf PDF/Seite außerhalb des Manifests → klarer Fehler mit Name und Seite, nie stilles „falsch negativ“ (Task B1).
+2. Label auf byte-identisches Duplikat (`duplicate_of`) → zählt wie das Original (Task B1).
+3. Keine positiven Labels → Recall `None`; `--schwellen` meldet „nicht messbar“, nie „bestanden“ (Task B1).
+4. PDF-Namen mit Umlauten in NFC/NFD → gleiche Zuordnung (Task B1).
+5. Frage ohne Fundstelle bei `seiten_ausgeblendet > 0` → „Suchgrenze“, nicht „korrekt nicht gefunden“ (Task B3).
 
 ---
 
-## Fahrplan (alle Pakete)
+## Fahrplan
 
-| # | Was | Wie | Warum | Wann (Aufwand) | Fertig, wenn |
+| # | Was | Wie | Warum | Wann | Fertig, wenn |
 | --- | --- | --- | --- | --- | --- |
-| 0 | Spezifikation und Plan mergen | PR `docs/plan-weiterentwicklung`; Eintrag in `Obsidian-Plan/40 Entscheidungen.md`; Issues pro Paket per `gh api` | gemeinsame, prüfbare Grundlage | jetzt (0,5 h) | PR gemergt, 7 Issues (A–G) verlinken spec.md |
-| 1 | **B Auswertung** | Tasks 1–6 unten | ohne Messung kein belegter Fortschritt | Woche 1 (4–5 h) | CI führt Auswertungstests und synthetischen Bericht aus |
-| 2 | B Realsatz messen | Task 7 unten (Nutzer beschriftet) | synthetisch allein ist Anti-Ziel | Woche 2 (2 h Nutzer) | Bericht für `main` und `feat/inhaltsarten` im Vault `20 Ist-Stand und Messung` |
-| 3 | **A Flags mergen** | `feat/inhaltsarten` auf `main` aufsetzen, Messung aus 2 anhängen, Merge-Regel spec §7.1, CI-Schritt `--schwellen` aktivieren | Z2-Risiko `mc² → mc2` | Woche 2 (1–2 h) | PR gemergt, Recall/Präzision im CHANGELOG, Version 1.7.0 |
-| 4 | **H Robustheit + Sicherheit** | eigener Detailplan (TDD); Fehlereinträge statt Abbruch, atomare Ausgabe über `<ziel>.tmp-<pid>`, Pixelobergrenze, `docs/sicherheit.md`, Review `ecc:security-review` | eine kaputte PDF stoppt heute den ganzen Ordner (gemessen) | Woche 3 (3 h) | Test: Ordner mit intakter, abgeschnittener, verschlüsselter und leerer PDF → intakte indiziert, 3 Fehler mit Grund, Exit ≠ 0, kein Restordner; 1.8.0 |
-| 5 | Namen festlegen | Nutzer wählt; `npx skills find <name>` gegen Kollision | Voraussetzung für C | Woche 3 (0,5 h) | Name im Vault `40 Entscheidungen` |
-| 6 | **C Umbenennung** | eigener Detailplan; `git grep` aller Vorkommen außer `docs/releases/*` und alten CHANGELOG-Einträgen; Nutzer benennt GitHub-Repo um | englischer Name, Auffindbarkeit | Woche 4 (2 h) | `plattformtest.py` grün, Installation per neuem Marketplace-Namen in Claude Code geprüft |
-| 7 | **D Großbestände** | eigener Detailplan; Indexformat 2 (Überblick + `index/<pdf>.md`), `PdfDocument.get_toc()` Ebenen 1–2, Skalierungslauf 3 000 Seiten | 3 000 Seiten erzeugen heute einen Index von 335 062 Zeichen (gemessen) | Woche 4–5 (3 h) | Überblick ≤ 3 000 Zeichen; `check` liest Format 1 und 2; extract ≤ 60 s, RAM ≤ 500 MB, search ≤ 2 s; zusammen mit C als 2.0.0 |
-| 8 | **E Teiltreffer** | eigener Detailplan; Felder `teiltreffer`, `fehlende_woerter` | weniger Suchaufrufe pro Frage | Woche 5 (1,5 h) | Suchaufrufe/Frage am Fragensatz nicht schlechter, Z4 weiter erfüllt; 2.1.0 |
-| 9 | **F OCR-Spike** | Wegwerfskript im Branch `spike/ocr-paddleocr-vl`, nur Nutzerrechner | Scans gehören zum Ziel; Nutzen von PaddleOCR-VL unbelegt | Woche 6 (2 h, Stopp danach) | Ergebnis gegen spec §5F im Vault; bei Erfolg Spezifikation 002 |
-| 10 | **G Endabnahme** | Z1–Z4 mit Werkzeugprotokoll in einer Zielumgebung; Release-Action | Z1–Z4 bisher ungemessen | Woche 7 (2 h) | Release veröffentlicht, Nachweis im Vault |
+| 0 | Spec + Plan mergen | PR `docs/plan-weiterentwicklung`; Entscheidungen in `Obsidian-Plan/40 Entscheidungen.md`; Issues A–G per `gh api` | gemeinsame Grundlage | jetzt, 0,5 h | PR gemergt, Issues verlinken spec.md |
+| 1 | **A Flags** | Tasks A1–A2 | Rang 1 im Schaden: `mc² → mc2` | Woche 1, 1 h | PR gemergt, 1.7.0 |
+| 2 | **B Auswertung** | Tasks B1–B5 | Fortschritt belegen, Schwellen kalibrieren | Woche 1–2, 5 h | CI führt synthetische Auswertung mit `--schwellen` aus; DocLayNet-Bericht im Vault |
+| 3 | **H Robustheit + Sicherheit** | eigener Detailplan (TDD) nach spec §5H | Rang 2 im Schaden: Abbruch | Woche 3, 3 h | Testordner mit intakter, abgeschnittener, verschlüsselter (mit/ohne Passwort) und leerer PDF: intakte + entschlüsselte indiziert, Rest als Fehler, Exit ≠ 0, kein Restordner; 1.8.0 |
+| 4 | **C DocuLoupe + Englisch** | eigener Detailplan; Nutzer benennt Repo um | Name früh, solange keine Nutzer betroffen | Woche 4, 2–3 h | `plattformtest.py` grün; Installation über neuen Marketplace-Namen in Claude Code geprüft; 2.0.0 |
+| 5 | **D Überblick** | eigener Detailplan; `Ueberblick.md`, `get_toc()` | 3 000 Seiten → 335 062 Zeichen Index | Woche 5, 2 h | Überblick ≤ 3 000 Zeichen; Skalierungslauf innerhalb der Grenzen; 2.1.0 |
+| 6 | **E Teiltreffer** | eigener Detailplan | weniger Suchaufrufe | Woche 5, 1,5 h | Suchaufrufe/Frage nicht schlechter, Z4 erfüllt; 2.2.0 |
+| 7 | **F OCR-Spike** | Branch `spike/ocr-paddleocr-vl`, Nutzerrechner | Scans gehören zum Ziel | Woche 6, 2 h, dann Stopp | Ergebnis im Vault; bei Erfolg Spezifikation 002 |
+| 8 | **G Endabnahme** | Z1–Z4 mit Werkzeugprotokoll; Release | Z1–Z4 bisher ungemessen | Woche 7, 2 h | Release veröffentlicht, Nachweis im Vault |
 
-**Jetzt nötig:** 0–4 · **Später empfohlen:** 5–10 · **Optional:** – · **Geparkt:** andere Dateiformate (Anlass: G1–G9 erreicht), SQLite-FTS5 (Anlass: search > 2 s im Skalierungslauf), Mathefont-Erkennung, Überschriften-Gliederung ohne Lesezeichen, kompaktes JSON (−15 % Suchausgabe gemessen).
+**Jetzt nötig:** 0–3 · **Später empfohlen:** 4–8 · **Geparkt:** andere Formate, SQLite-FTS5, Mathefont-Erkennung, Überschriften-Gliederung ohne Lesezeichen, Passwort je Datei, kompaktes JSON.
 
-**Stoppregeln:** Paket überschreitet Aufwand um 50 % → anhalten, im Vault begründen, neu planen. Schwelle zweimal verfehlt → Ergebnis dokumentieren, nicht weiter tunen (spec §7.1).
+**Stoppregeln:** Aufwand +50 % → anhalten, im Vault begründen, neu planen. Schwelle nach zwei Nachbesserungsrunden verfehlt → Messwert dokumentieren, nicht weiter tunen.
 
 ---
 
-## Paket B: Auswertung (`eval/`) – Detailtasks
+## Paket A: Flags fertigstellen (Branch `feat/inhaltsarten`)
 
-Branch: `feat/auswertung` von `main`. Tests: `python -m unittest discover -s eval/tests -t .`
+### Task A1: Branch auf aktuellen Stand und Commit
+- [ ] **Step 1:** `git rebase main` (falls `main` neuer); Konflikte nur in `SHA256SUMS`/`ARCHIVE.json` durch erneutes `plugin_paket.py` → `pruefsummen.py --fix` → `plugin_paket.py` lösen.
+- [ ] **Step 2:** Alle Prüfungen aus `AGENTS.md` → jeweils OK/PASS.
+- [ ] **Step 3:** CHANGELOG-Eintrag um Version `1.7.0` ergänzen, `docs/releases/v1.7.0.md` anlegen (Muster `v1.6.1.md`), README/README.en Versionsangaben.
+- [ ] **Step 4:** Commit `feat: Flags [Formel] und [Grafik] mit Vorab-Rendern`.
 
-### Task 1: Kennzahlen aus evidence-first übernehmen
+### Task A2: PR und Review
+- [ ] **Step 1:** Push, PR gegen `main`; Review mit `ecc:python-review` und `ecc:code-review`; Befunde beheben.
+- [ ] **Step 2:** CI grün auf Ubuntu und Windows → Merge; Release über Release-Action (`v1.7.0`), danach Download- und Byte-Vergleich laut `docs/repository-konfiguration.md`.
 
-**Files:**
-- Create: `eval/__init__.py` (leer), `eval/scoring.py`, `eval/tests/__init__.py` (leer), `eval/tests/test_scoring.py`
-- Modify: `.gitignore`, `.github/workflows/checks.yml`, `SHA256SUMS`
+---
 
-**Interfaces:**
-- Produces: `eval.scoring.paired_bootstrap(diffs, n_boot=2000, seed=0, block=1, level=0.95)`, `eval.scoring.top_k_hit(ranked, truth, k)` – unverändert aus evidence-first 0.1.3.
+## Paket B: Auswertung (Branch `feat/auswertung`)
 
-- [ ] **Step 1:** `lib/scoring.py` und `lib/tests/test_scoring.py` aus evidence-first 0.1.3 kopieren; Kopfzeile `# evidence-first 0.1.3 | MIT | lib/scoring.py` bleibt; im Test nur den Import auf `from eval import scoring` ändern.
-- [ ] **Step 2:** `python -m unittest discover -s eval/tests -t .` → Erwartet: `OK`.
-- [ ] **Step 3:** `.gitignore` um `eval/lokal/` ergänzen; in `checks.yml` nach „Selbsttest“ Schritt `Auswertung testen` mit `python -m unittest discover -s eval/tests -t .`; im Syntax-Check das Ordner-Tupel um `'eval'` und `'eval/tests'` erweitern; neue `.py`-Dateien in `SHA256SUMS` eintragen, `python scripts/pruefsummen.py --fix`.
-- [ ] **Step 4:** `python scripts/pruefsummen.py` → `Prüfsummen: PASS`.
-- [ ] **Step 5:** Commit `feat: Kennzahlen aus evidence-first für eval/`.
+Tests: `python -m unittest discover -s eval -p "test_*.py"`
 
-### Task 2: Flag-Metriken gegen Hand-Labels
+### Task B1: Flag-Metriken
 
-**Files:**
-- Create: `eval/metriken.py`, `eval/tests/test_metriken.py`
+**Files:** Create `eval/messen.py`, `eval/test_messen.py`
 
 **Interfaces:**
-- Consumes: `manifest.json` (Liste von Dokumenten; `page_index[].flags: list[str]`; Duplikate mit `duplicate_of` ohne `page_index`).
-- Produces: `lade_labels(pfad: Path) -> list[dict]` (Schema `{"pdf": str, "seite": int, "formel": bool, "grafik": bool}`); `flag_metriken(sichtung: Path, labels: list[dict], flag: str) -> dict` mit `tp, fp, fn, tn, recall, praezision` (`recall`/`praezision` = `None` bei Nenner 0). Zuordnung Flag ↔ Label: `"Formel"` ↔ `"formel"`, `"Grafik"` ↔ `"grafik"`.
+- Produces: Label-Schema `{"pdf": str, "seite": int, "formel": bool, "grafik": bool}`; `flag_metriken(sichtung: Path, labels: list[dict], flag: str) -> dict` mit `tp, fp, fn, tn, recall, praezision` (`None` bei Nenner 0); `"Formel"` ↔ `"formel"`, `"Grafik"` ↔ `"grafik"`.
 
-- [ ] **Step 1: Failing Tests** in `eval/tests/test_metriken.py` (Manifest als kleines JSON im Temp-Ordner, kein PDF nötig):
-  - `test_zaehlt_tp_fp_fn_tn`: 4 Seiten, Flags `[["Formel"], ["Formel"], [], []]`, Labels formel `[True, False, True, False]` → `tp=1, fp=1, fn=1, tn=1, recall=0.5, praezision=0.5`.
-  - `test_unbekannte_seite_ist_fehler`: Label `{"pdf": "A.pdf", "seite": 9}` bei 4 Seiten → `ValueError`, Meldung enthält `"A.pdf"` und `"9"`.
+- [ ] **Step 1: Failing Tests** (Manifest als kleines JSON im Temp-Ordner):
+  - `test_zaehlt_tp_fp_fn_tn`: Flags `[["Formel"], ["Formel"], [], []]`, Labels `[True, False, True, False]` → `tp=1, fp=1, fn=1, tn=1, recall=0.5, praezision=0.5`.
+  - `test_unbekannte_seite_ist_fehler`: `{"pdf": "A.pdf", "seite": 9}` bei 4 Seiten → `ValueError` mit `"A.pdf"` und `"9"`.
   - `test_duplikat_auf_original`: Label auf `Kopie.pdf` (`duplicate_of: "A.pdf"`) zählt wie `A.pdf`.
-  - `test_keine_positiven_recall_none`: alle Labels `formel=False` → `recall is None`.
-  - `test_unicode_normalform`: Manifestname NFC `"Übung 1.pdf"`, Label NFD → gleiche Zuordnung.
-- [ ] **Step 2:** Tests ausführen → FAIL (`ModuleNotFoundError: eval.metriken`).
-- [ ] **Step 3:** `lade_labels` und `flag_metriken` umsetzen; Namen mit `unicodedata.normalize("NFC", …)` vergleichen.
-- [ ] **Step 4:** Tests → `OK`.
-- [ ] **Step 5:** Commit `feat: Flag-Recall und -Präzision gegen Labels`.
+  - `test_keine_positiven_recall_none`: alle `formel=False` → `recall is None`.
+  - `test_unicode_normalform`: Manifest NFC `"Übung 1.pdf"`, Label NFD → gleiche Zuordnung.
+- [ ] **Step 2:** → FAIL (`ModuleNotFoundError`).
+- [ ] **Step 3:** Umsetzen; Namen mit `unicodedata.normalize("NFC", …)` vergleichen.
+- [ ] **Step 4:** → `OK`.
+- [ ] **Step 5:** `.gitignore` + `eval/lokal/`; `SHA256SUMS`-Zeilen; `checks.yml`: Schritt „Auswertung testen“ mit obigem Testbefehl, Syntax-Check-Tupel um `'eval'`; `pruefsummen.py --fix`. Commit `feat: Flag-Metriken für die Auswertung`.
 
-### Task 3: Synthetischer Testsatz mit Labels
+### Task B2: Synthetischer Generator
 
-**Files:**
-- Create: `eval/synthetisch.py`, `eval/tests/test_synthetisch.py`
+**Files:** Create `eval/synthetisch.py`, `eval/test_synthetisch.py`
 
 **Interfaces:**
-- Produces: `erzeuge(ziel: Path) -> tuple[Path, list[dict], list[dict]]` – schreibt PDFs nach `ziel/pdfs/` sowie `ziel/labels.json` und `ziel/fragen.json`; liefert `(pdf_ordner, labels, fragen)` im Schema aus Task 2 bzw. Task 4.
+- Produces: `erzeuge(ziel: Path) -> tuple[Path, list[dict], list[dict]]` → `(pdf_ordner, labels, fragen)`; schreibt zusätzlich `ziel/labels.json`, `ziel/fragen.json`.
 
-- [ ] **Step 1: Failing Test** `test_faelle_vollstaendig`: `erzeuge(tmp)` liefert je genau eine gelabelte Seite für: Hochstellung, Tiefstellung, Bruch (Bruchstrich als Pfad), Mathezeichen `∫`, Diagramm (≥ 60 Pfade), Tabelle (Gitterlinien), Rasterbild > 2 % Seitenfläche, Folienvorlage (20 Pfade auf jeder Seite, `grafik=False`), hochgestellte Fußnote (`formel=False`, bekannter Fehlalarm), reiner Fließtext, arabischer Text (eingebettete TTF mit arabischen Glyphen, z. B. DejaVu Sans), gemischt Deutsch/Arabisch, zweispaltige Seite; mindestens zwei Dokumente; mindestens eine Frage mit arabischem Suchwort; jede PDF öffnet mit `pypdfium2`; mindestens 3 Fragen, davon 1 mit `erwartet: null`.
+- [ ] **Step 1: Failing Test** `test_faelle_vollstaendig`: je eine gelabelte Seite für Hochstellung, Tiefstellung, Bruch (Pfad-Bruchstrich), `∫`, Diagramm (≥ 60 Pfade), Tabelle (Gitter), Rasterbild > 2 %, Folienvorlage (20 Pfade je Seite, `grafik=False`), Fußnote hochgestellt (`formel=False`), Fließtext, zweispaltig; Arabisch und Deutsch/Arabisch, wenn eine TTF mit arabischen Glyphen gefunden wird (DejaVu Sans unter Linux, Arial unter Windows), sonst als übersprungen gemeldet; ≥ 2 Dokumente; ≥ 4 Fragen, ≥ 1 mit `erwartet: null`, ≥ 1 mit arabischem Suchwort, falls Arabisch erzeugt.
 - [ ] **Step 2:** → FAIL.
-- [ ] **Step 3:** Mit `reportlab` umsetzen (Muster: `scripts/selbsttest.py`, Block „Inhaltsarten“ im Branch `feat/inhaltsarten`).
+- [ ] **Step 3:** Mit `reportlab` umsetzen (Muster: Block „Inhaltsarten“ in `scripts/selbsttest.py`).
 - [ ] **Step 4:** → `OK`.
 - [ ] **Step 5:** Commit `feat: synthetischer Auswertungssatz`.
 
-### Task 4: Fragen-Metriken (Z3, Z4, Ausgabegröße)
+### Task B3: Fragen-Metriken, Bericht und Schwellen
 
-**Files:**
-- Modify: `eval/metriken.py`, `eval/tests/test_metriken.py`
+**Files:** Modify `eval/messen.py`, `eval/test_messen.py`, `.github/workflows/checks.yml`, `CONTRIBUTING.md`, `CHANGELOG.md`
 
 **Interfaces:**
-- Consumes: `scripts/sichtung.py: suche(ordner, suchtext, limit=5, offset=0, mit_antworten=False) -> dict` (Felder `gesamt`, `treffer[{pdf, pdf_seite, …}]`, `seiten_ausgeblendet`), Import über `sys.path` auf `scripts/`.
-- Produces: Fragen-Schema `{"frage": str, "suche": str, "erwartet": {"pdf": str, "seite": int} | null}`; `fragen_metriken(sichtung: Path, fragen: list[dict]) -> dict` mit `top1, top3, n_mit_fundstelle, nicht_gefunden_korrekt, suchgrenze, n_ohne_fundstelle, zeichen_median` (Zeichen = Länge der kompakten JSON-Suchausgabe).
+- Consumes: `scripts/sichtung.py: suche(ordner, suchtext, limit=5, offset=0, mit_antworten=False) -> dict` (Import über `sys.path`).
+- Produces: Fragen-Schema `{"frage": str, "suche": str, "erwartet": {"pdf": str, "seite": int} | null}`; `fragen_metriken(sichtung, fragen) -> dict` mit `top1, top3, n_mit_fundstelle, nicht_gefunden_korrekt, suchgrenze, n_ohne_fundstelle, zeichen_median`; CLI `python eval/messen.py <sichtung> <labels.json> [--fragen F] [--schwellen synthetisch|doclaynet]` → Bericht-JSON mit `formel`, `grafik`, `fragen`, `index_zeichen_pro_seite`, `schwellen: {bestanden, verfehlt, nicht_messbar}`; Exit 1 nur mit `--schwellen` bei nichtleerem `verfehlt`.
 
-- [ ] **Step 1: Failing Tests** (kleine `extract`-Sichtung aus synthetischen Seiten):
-  - `test_top1_und_top3`: erwartete Seite auf Rang 1 → `top1 == 1`; auf Rang 2 → `top1 == 0`, `top3 == 1`.
-  - `test_nicht_gefunden_korrekt`: `erwartet: null`, `gesamt == 0`, `seiten_ausgeblendet == 0` → `nicht_gefunden_korrekt == 1`.
-  - `test_suchgrenze_nicht_als_korrekt`: `erwartet: null`, `gesamt == 0`, `seiten_ausgeblendet > 0` (Seite mit „Lösungen:“) → `nicht_gefunden_korrekt == 0`, `suchgrenze == 1`.
+- [ ] **Step 1: Failing Tests:** `test_top1_und_top3`; `test_nicht_gefunden_korrekt`; `test_suchgrenze_nicht_als_korrekt` (Seite mit „Lösungen:“); `test_schwelle_verfehlt_exit_1`; `test_nicht_messbar_kein_bestanden`.
 - [ ] **Step 2:** → FAIL.
-- [ ] **Step 3:** Umsetzen; Rang über `scoring.top_k_hit` mit Liste aus `(pdf, pdf_seite)`.
+- [ ] **Step 3:** Umsetzen; Schwellen als Konstante je Profil (`synthetisch`: Formel-Recall 0,95; `doclaynet`: 0,80; übrige Werte gleich, spec §5B).
 - [ ] **Step 4:** → `OK`.
-- [ ] **Step 5:** Commit `feat: Fundstellen- und Nicht-gefunden-Metriken`.
+- [ ] **Step 5:** CI-Schritt: Satz erzeugen → `sichtung.py extract` → `messen.py … --schwellen synthetisch`. `CONTRIBUTING.md` Abschnitt „Messen“, CHANGELOG. Commit `feat: Auswertungsbericht mit Schwellen`.
 
-### Task 5: Bericht, Schwellen und CI-Lauf
+### Task B4: DocLayNet-Adapter
 
-**Files:**
-- Create: `eval/auswerten.py`, `eval/tests/test_auswerten.py`
-- Modify: `.github/workflows/checks.yml`, `SHA256SUMS`, `CONTRIBUTING.md` (Abschnitt „Messen“), `CHANGELOG.md`
+**Files:** Create `eval/doclaynet.py`, `eval/test_doclaynet.py`
 
 **Interfaces:**
-- Consumes: Tasks 2–4.
-- Produces: CLI `python eval/auswerten.py <sichtung> <labels.json> [--fragen fragen.json] [--vergleich bericht.json] [--schwellen]` → Bericht-JSON `{"formel": {...}, "grafik": {...}, "fragen": {...}, "index_zeichen_pro_seite": float, "schwellen": {"bestanden": bool, "verfehlt": [str], "nicht_messbar": [str]}}`; Exit 1 nur bei `--schwellen` und nichtleerem `verfehlt`. `vergleiche(a: dict, b: dict) -> dict` mit Differenz und 95-%-Intervall über `scoring.paired_bootstrap`, Dokumente als unabhängige Einheiten (Bericht enthält dafür `je_dokument`). Konstante `SCHWELLEN` mit den Werten aus den Global Constraints.
+- Consumes: lokaler Ordner mit Einzelseiten-PDFs aus `DocLayNet_extra` und den COCO-Annotationen des Test-Splits.
+- Produces: `stichprobe(quelle: Path, ziel: Path, n: int = 300, seed: int = 0) -> tuple[Path, list[dict], list[dict]]` im Schema von B2/B3; Fragen aus Section-header-Texten (erwartete Seite) und je 10 % Fragen mit Zufallswörtern (`erwartet: null`).
 
-- [ ] **Step 1: Failing Tests:** `test_schwelle_verfehlt_exit_1` (Formel-Recall 0,5 → Exit 1, `"formel.recall"` in `verfehlt`); `test_nicht_messbar_kein_bestanden` (keine positiven Labels → Eintrag in `nicht_messbar`, `bestanden` false); `test_vergleich_intervall` (Differenz +0,5 in jedem Dokument → Intervall enthält 0,5).
-- [ ] **Step 2:** → FAIL.
-- [ ] **Step 3:** Umsetzen.
-- [ ] **Step 4:** → `OK`. Lokal zusätzlich: synthetischen Satz erzeugen, `python scripts/sichtung.py extract <tmp>/pdfs <tmp>/sichtung`, `python eval/auswerten.py <tmp>/sichtung <tmp>/labels.json --fragen <tmp>/fragen.json`. CI-Schritt in B **ohne** `--schwellen` (auf `main` fehlen die Flags noch); `--schwellen` wird in Paket A aktiviert.
-- [ ] **Step 5:** `CONTRIBUTING.md` „Messen“ (Befehle; `eval/lokal/` bleibt lokal), CHANGELOG-Eintrag, `SHA256SUMS` + `pruefsummen.py --fix`; alle CI-Befehle aus `AGENTS.md` grün.
-- [ ] **Step 6:** Commit `feat: Auswertungsbericht mit Schwellen`; PR öffnen; Review mit `ecc:python-review` und `ecc:code-review`.
+- [ ] **Step 1: Failing Test** mit einer selbst erzeugten Mini-COCO-Datei (2 Seiten, Kategorien Formula/Picture/Section-header) und zwei `reportlab`-PDFs: Labels und Fragen korrekt abgeleitet; Kategorien-IDs werden aus `categories` gelesen, nicht fest kodiert.
+- [ ] **Step 2:** → FAIL. **Step 3:** umsetzen. **Step 4:** → `OK`.
+- [ ] **Step 5:** README-Abschnitt in `CONTRIBUTING.md`: Download nur lokal nach `eval/lokal/doclaynet/`, Lizenz CDLA-Permissive-1.0 und Quellenangabe. Commit `feat: DocLayNet-Stichprobe für die Auswertung`.
 
-### Task 6: Basismessung synthetisch
-
-- [ ] **Step 1:** Bericht für `main` und `feat/inhaltsarten` auf dem synthetischen Satz erzeugen; `--vergleich` ausführen.
-- [ ] **Step 2:** Zahlen, Befehle und Commit-SHAs in `Obsidian-Plan/20 Ist-Stand und Messung.md` als Abschnitt „Messung 001 synthetisch“; `python Obsidian-Plan/Pruefung/vault_pruefen.py` → grün.
-- [ ] **Step 3:** Commit `docs: synthetische Basismessung 001`.
-
-### Task 7: Realsatz (Nutzer, lokal)
-
-- [ ] **Step 1 (Nutzer):** In `eval/lokal/pdfs/` den gemischten Testsatz ablegen (Formelsammlung, Folien, Scan, Datenblatt) und vor der Messung einfrieren.
-- [ ] **Step 2 (Nutzer):** `eval/lokal/labels.json` für ~40 Seiten (≥ 10 mit Formel, ≥ 8 mit Grafik) und `eval/lokal/fragen.json` mit 10 Fragen, mindestens eine ohne Fundstelle; Beschriftung am gerenderten Seitenbild.
-- [ ] **Step 3:** Beide Stände in neue Ordner extrahieren; Bericht + Vergleich; Zahlen (ohne Kursinhalte) in Vault „Messung 001 real“.
-- [ ] **Step 4:** Entscheidung für A nach spec §7.1 im Vault festhalten.
+### Task B5: Messungen dokumentieren
+- [ ] **Step 1:** Synthetisch und DocLayNet (falls Stoppregel nicht greift) für `main` messen; Zahlen, Befehle, Commit-SHA in `Obsidian-Plan/20 Ist-Stand und Messung.md` („Messung 001“), Quelle DocLayNet nennen.
+- [ ] **Step 2:** Bei Verfehlen der DocLayNet-Schwellen höchstens zwei Kalibrierrunden in `inhaltsarten` (eigener PR), sonst Wert dokumentieren.
+- [ ] **Step 3:** `vault_pruefen.py` grün; Commit `docs: Messung 001`; PR mit `ecc:python-review` und `ecc:code-review`.
