@@ -195,6 +195,8 @@ VERSCHLUESSELT = "verschlüsselt, kein gültiges Passwort"
 def pdf_oeffnen(source, passwort=None):
     """Return (document, None) or (None, reason) so one bad file does not stop the folder run."""
     try:
+        # shortcut: pypdfium2 leaves a 0-page file open after this error (one handle until the process ends);
+        # load from a file object closed here if a long-running process ever calls this.
         document = pdfium.PdfDocument(source, password=passwort)
     except pdfium.PdfiumError as error:
         # PDFium also reports a file without pages as a password error; only /Encrypt proves encryption.

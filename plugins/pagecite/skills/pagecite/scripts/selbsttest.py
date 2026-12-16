@@ -504,7 +504,8 @@ with tempfile.TemporaryDirectory() as tmp:
         assert (Path("C:/Sichtung/md") / "D:/Kurs/Test.pdf").resolve() == Path("D:/Kurs/Test.pdf").resolve()
 
 # Robustness (spec 5H, decision 10): one unreadable PDF must not stop the folder run.
-with tempfile.TemporaryDirectory() as tmp:
+# Cleanup errors ignored: pypdfium2 keeps a 0-page PDF open after its error, and Windows cannot delete open files.
+with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     tmp = Path(tmp)
     quelle = tmp / "mixed"
     quelle.mkdir()
