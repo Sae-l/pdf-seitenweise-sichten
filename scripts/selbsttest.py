@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Selbsttest für sichtung.py: python scripts/selbsttest.py (benötigt zusätzlich reportlab)."""
-import hashlib, json, os, shutil, subprocess, sys, tempfile
+import hashlib, io, json, os, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 from reportlab.pdfgen import canvas
@@ -578,8 +578,8 @@ with tempfile.TemporaryDirectory() as tmp:
     assert r.returncode == 0, r.stderr
     assert "--password" not in lauf("extract", "--help").stdout
 
-    stdin, getpass = sys.stdin, sichtung.getpass.getpass
-    sys.stdin = type("Tty", (), {"isatty": lambda self: True})()
+    stdin, stderr, getpass = sys.stdin, sys.stderr, sichtung.getpass.getpass
+    sys.stdin = sys.stderr = type("Tty", (), {"isatty": lambda self: True, "write": lambda self, s: None})()
     try:
         for answer, ok in (("secret", True), ("nope", False)):  # a wrong answer must not prompt again per file
             prompts = []
@@ -587,8 +587,13 @@ with tempfile.TemporaryDirectory() as tmp:
             with contextlib.redirect_stdout(None):
                 assert (sichtung.extract(locked, tmp / f"asked-{answer}") == 0) == ok
             assert len(prompts) == 1, prompts
+        sys.stderr = io.StringIO()  # Windows: stdin=NUL claims to be a TTY, stderr is a pipe -> must not prompt
+        prompts = []
+        with contextlib.redirect_stdout(None):
+            assert sichtung.extract(locked, tmp / "no-console") != 0
+        assert not prompts, "prompted without a console"
     finally:
-        sys.stdin, sichtung.getpass.getpass = stdin, getpass
+        sys.stdin, sys.stderr, sichtung.getpass.getpass = stdin, stderr, getpass
 
     # Render limit (spec 5H): 40 megapixels; a page of 14400 pt x 14400 pt would need 467 MP at scale 1.5.
     gross = tmp / "huge"

@@ -268,7 +268,8 @@ def _extract_in(quelle, sources, ziel, alt_ordner, ueberschrift):
 
     def oeffnen(source):
         document, grund = pdf_oeffnen(source, passwort[0])
-        if grund == VERSCHLUESSELT and passwort[0] is None and sys.stdin.isatty():
+        # Windows reports NUL (stdin=DEVNULL) as a TTY; requiring stderr too keeps agents and CI from hanging.
+        if grund == VERSCHLUESSELT and passwort[0] is None and sys.stdin.isatty() and sys.stderr.isatty():
             passwort[0] = getpass.getpass("Passwort für verschlüsselte PDFs (gilt für diesen Lauf): ")  # asked once
             document, grund = pdf_oeffnen(source, passwort[0])
         return document, grund
