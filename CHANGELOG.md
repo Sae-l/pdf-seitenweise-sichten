@@ -1,5 +1,12 @@
 # Änderungen
 
+## Unreleased
+
+- `[Zeichen prüfen]` now also flags pages whose text is mostly control characters (broken ToUnicode map). Found in `TAMReview.pdf` from the pdf.js test set: 21 of 23 pages were unreadable but had no flag.
+- `[Formel]`: superscripts and subscripts are detected when a PDF sets `1 Tf` and scales the text matrix (htmldoc, cairo); the effective font size now includes the text matrix.
+- `[Formel]`: an arrow (`→`, `⇒`) used as a bullet at the start of a line no longer counts as math.
+- `[Grafik]`: images inside Form XObjects are measured in page space, so a small logo no longer counts as a graphic.
+
 ## 2.0.0 — 2026-12-16
 
 - **Neuer Name: PageCite** (Repository, Skill und Plugin `pagecite`). Installationsbefehle ändern sich: Claude Code `/plugin install pagecite --marketplace Sae-l/pagecite`, Codex `codex plugin add pagecite@sae-l-skills`. Alte Installation `pdf-seitenweise-sichten` vorher entfernen. Befehle, Optionen und Ausgabeformat von `scripts/sichtung.py` bleiben unverändert; bestehende Sichtungen bleiben gültig.

@@ -46,6 +46,18 @@ def quellverweis(source, md_ordner):
 MATHE = re.compile("[∫∑∏√∂∇∆±×÷≤≥≈≠≡∞→⇒⇔∈∉⊂⊆∀∃α-ωΓΔΘΛΞΠΣΦΨΩµΩ]")  # mit Mikro- und Ohmzeichen
 
 
+ARROW_BULLET = re.compile(r"(?m)^[ \t]*[→⇒][ \t]")  # an arrow at the start of a line is a bullet, not math
+CONTROL = re.compile(r"[\x00-\x08\x0b\x0e-\x1f]")  # tab, newlines and form feed are normal
+
+
+def damaged_text(raw):
+    """True if the text has replacement or private-use characters, or is mostly control characters.
+
+    A broken ToUnicode map yields control characters instead of letters (pdf.js TAMReview.pdf)."""
+    visible = len(re.sub(r"\s", "", raw))
+    return bool(re.search(r"[�-]", raw)) or len(CONTROL.findall(raw)) > .05 * max(visible, 1)
+
+
 def inhaltsarten(page, textpage):
     """(Hoch-/Tiefstellung, Lagen großer Rasterbilder, Anzahl Vektorpfade) einer Seite.
 
@@ -53,10 +65,13 @@ def inhaltsarten(page, textpage):
     direkt rechts neben dem vorigen Zeichen, Grundlinie leicht versetzt (nicht: nächste Zeile, Untertitel)."""
     versetzt, vorher, tp = False, None, textpage.raw  # vorher: (Index, Schriftgröße) des letzten sichtbaren Zeichens
     x0, y0, x1, y1 = (ctypes.c_double() for _ in range(4))
+    matrix = pdfium_c.FS_MATRIX()
     for i in range(textpage.count_chars()):
         if not chr(pdfium_c.FPDFText_GetUnicode(tp, i)).isalnum():  # Leerraum, Aufzählungspunkte, Fußnotensterne
             continue
-        groesse = pdfium_c.FPDFText_GetFontSize(tp, i)
+        # Effective size: many generators set 1 Tf and scale through the text matrix (pdfium then reports 1.0).
+        pdfium_c.FPDFText_GetMatrix(tp, i, matrix)
+        groesse = pdfium_c.FPDFText_GetFontSize(tp, i) * (math.hypot(matrix.c, matrix.d) or 1)
         if vorher and abs(groesse - vorher[1]) > .1 * max(groesse, vorher[1]):
             pdfium_c.FPDFText_GetCharOrigin(tp, vorher[0], x0, y0)
             pdfium_c.FPDFText_GetCharOrigin(tp, i, x1, y1)
@@ -70,7 +85,10 @@ def inhaltsarten(page, textpage):
         if obj.type == pdfium_c.FPDF_PAGEOBJ_PATH:
             pfade += 1
             continue
-        links, unten, rechts, oben = obj.get_bounds()
+        box, form = obj.get_bounds(), obj.container
+        while form is not None:  # bounds inside a Form XObject are in form space
+            box, form = form.get_matrix().on_rect(*box), form.container
+        links, unten, rechts, oben = box
         if (rechts - links) * (oben - unten) > .02 * flaeche:  # Logos und Icons zählen nicht
             bilder.append((round(links), round(unten), round(rechts), round(oben)))
     return versetzt, bilder, pfade
@@ -255,10 +273,10 @@ def extract(quelle, ziel, alt_ordner=None, ueberschrift=None):
             if not sicherer_text and answer_start_page is not None:
                 preview = "Endantworten (ausgeblendet)"
             thin = len(re.sub(r"\s", "", raw)) < 80
-            damaged = bool(re.search(r"[�-]", raw))
+            damaged = damaged_text(raw)
             tasks = bool(re.search(r"\b(Übung\w*|Aufgabe\w*|Beispiel\w*)\b", raw, re.I))
             versetzt, rasterbilder, pfade = arten[number - 1]
-            formel = versetzt or bool(MATHE.search(raw))
+            formel = versetzt or bool(MATHE.search(ARROW_BULLET.sub("", raw)))
             grafik = any(b not in vorlagenbilder for b in rasterbilder) or pfade >= pfadgrenze
             flags = [label for yes, label in [(thin, "wenig Text"), (damaged, "Zeichen prüfen"), (formel, "Formel"),
                                               (grafik, "Grafik"), (tasks, "Aufgabe/Beispiel")] if yes]

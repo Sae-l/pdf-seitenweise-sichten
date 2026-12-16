@@ -415,6 +415,43 @@ with tempfile.TemporaryDirectory() as tmp:
 
     dokument("Einheiten.pdf", 1, einheiten)
     dokument("Aufzaehlung.pdf", 1, aufzaehlung)
+
+    # Independent review 2026-12-16: cases from real PDFs (pdf.js TAMReview.pdf, htmldoc/cairo-style output).
+    def raw_pdf(name, content):
+        """Minimal one-page PDF with Helvetica and a hand-written content stream."""
+        objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+                b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+                b"<< /Length %d >>\nstream\n" % len(content) + content + b"\nendstream"]
+        out, offsets = b"%PDF-1.4\n", []
+        for i, obj in enumerate(objs, 1):
+            offsets.append(len(out))
+            out += b"%d 0 obj\n" % i + obj + b"\nendobj\n"
+        xref = len(out)
+        out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1) + b"".join(b"%010d 00000 n \n" % o for o in offsets)
+        (faelle / name).write_bytes(out + b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, xref))
+
+    body = b"".join(b"11 0 0 11 72 %d Tm (Body text line %d with enough characters for a full page.) Tj " % (500 - 16 * i, i)
+                    for i in range(6))
+    # 1 Tf plus a scaled text matrix: pdfium reports font size 1.0 for every character.
+    raw_pdf("UnitFontSize.pdf", b"BT /F1 1 Tf " + body + b"12 0 0 12 72 700 Tm (Energy E = mc) Tj 8 0 0 8 156.7 706 Tm (2) Tj ET")
+    # Broken ToUnicode mapping: extracted text is mostly control characters (TAMReview.pdf, pages 2-22).
+    raw_pdf("ControlChars.pdf", b"BT /F1 11 Tf " + body.replace(b"Body text line", bytes(range(1, 9)) * 4) + b"ET")
+
+    def pfeil(c, _):  # an arrow used as a bullet is not a formula
+        c.setFont("Helvetica", 11); c.drawString(72, 700, "→ Summary of the session")
+
+    def form_bild(c, _):  # images inside a Form XObject: bounds must be in page space
+        c.beginForm("logo"); c.drawImage(str(hintergrund), 0, 0, 500, 400); c.endForm()
+        c.saveState(); c.translate(500, 780); c.scale(0.05, 0.05); c.doForm("logo"); c.restoreState()
+
+    def form_gross(c, _):
+        c.beginForm("photo"); c.drawImage(str(hintergrund), 0, 0, 50, 40); c.endForm()
+        c.saveState(); c.translate(100, 550); c.scale(6, 6); c.doForm("photo"); c.restoreState()
+
+    dokument("Arrow.pdf", 1, pfeil)
+    dokument("FormLogo.pdf", 1, form_bild)
+    dokument("FormPhoto.pdf", 1, form_gross)
     faelle_out = tmp / "faellesichtung"
     r = lauf("extract", faelle, faelle_out)
     assert r.returncode == 0, r.stdout + r.stderr
@@ -427,6 +464,11 @@ with tempfile.TemporaryDirectory() as tmp:
     assert not any("Grafik" in f for f in flags["Folien.pdf"]), flags["Folien.pdf"]
     assert "Formel" in flags["Einheiten.pdf"][0], "Ohm-/Mikrozeichen übersehen"
     assert "Formel" not in flags["Aufzaehlung.pdf"][0], "Aufzählungspunkt oder Fußnotenstern als Formel"
+    assert "Formel" in flags["UnitFontSize.pdf"][0], "superscript missed with 1 Tf and a scaled text matrix"
+    assert "Zeichen prüfen" in flags["ControlChars.pdf"][0], "control-character text not flagged"
+    assert "Formel" not in flags["Arrow.pdf"][0], "arrow bullet flagged as formula"
+    assert "Grafik" not in flags["FormLogo.pdf"][0], "small logo inside a Form XObject flagged as graphic"
+    assert "Grafik" in flags["FormPhoto.pdf"][0], "large image inside a Form XObject missed"
 
     # --alt: Eine Fachprüfung am Rohtext gilt nicht mehr, wenn die Seite neu als Formel/Grafik markiert wird
     # und das Original noch nicht angesehen wurde.
@@ -443,6 +485,14 @@ with tempfile.TemporaryDirectory() as tmp:
     sys.path.insert(0, str(SKRIPT.parent))
     from sichtung import trennung
     assert trennung("Verarbei\ufffetung der Commit\ufffeNachricht") == "Verarbeitung der Commit-Nachricht"
+
+    from sichtung import damaged_text  # normal English, German and Arabic text is not damaged
+    for text in ("Measurement uncertainty and calibration.", "Gr\u00f6\u00dfe, Ma\u00df und \u00dcbung f\u00fcr \u00c4u\u00dferes.",
+                 "\u0627\u0644\u0642\u064a\u0627\u0633 \u0648\u0627\u0644\u0645\u0639\u0627\u064a\u0631\u0629",
+                 "Tab\tand form feed\x0c between pages are allowed."):
+        assert not damaged_text(text), text
+    assert damaged_text("\x04\x05\x06\x04\x07\x08 text \x0b\x0c\x04\x08"), "control characters not detected"
+    assert damaged_text("Replacement \ufffd character")
 
     from sichtung import quellverweis
     assert quellverweis(tmp / "quelle" / "Test.pdf", tmp / "out" / "md") == "../../quelle/Test.pdf"
