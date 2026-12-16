@@ -1,6 +1,6 @@
 # Änderungen
 
-## Unveröffentlicht
+## 2.0.0 — 2026-12-16
 
 - **Neuer Name: PageCite** (Repository, Skill und Plugin `pagecite`). Installationsbefehle ändern sich: Claude Code `/plugin install pagecite --marketplace Sae-l/pagecite`, Codex `codex plugin add pagecite@sae-l-skills`. Alte Installation `pdf-seitenweise-sichten` vorher entfernen. Befehle, Optionen und Ausgabeformat von `scripts/sichtung.py` bleiben unverändert; bestehende Sichtungen bleiben gültig.
 - `README.md` und `SKILL.md` sind jetzt Englisch; die deutsche Startseite heißt `README.de.md`, `README.en.md` entfällt.

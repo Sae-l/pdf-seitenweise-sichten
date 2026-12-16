@@ -58,7 +58,7 @@ Stand: 16.12.2026 · Status: mit dem Nutzer abgestimmt (Befragung in drei Runden
 
 ## 5. Arbeitspakete
 
-### A. Inhaltsarten-Flags (PR #27, gemergt am 16.12.2026; Release 1.7.0 offen)
+### A. Inhaltsarten-Flags (PR #27, gemergt am 16.12.2026; Release 1.7.0 am 16.12.2026)
 `[Formel]`: Hoch-/Tiefstellung (kleinere Schrift direkt rechts neben dem vorigen Zeichen, Grundlinienversatz 8–60 % der Schriftgröße) oder Mathezeichen inkl. µ und Ω. `[Grafik]`: Rasterbild > 2 % der Seitenfläche oder ≥ 15 Pfade; ab 4 Seiten zählt, was auf mindestens der Hälfte der Seiten wiederkehrt, nicht, und die Pfadgrenze ist min(2 × Median, 60). Vorab gerendert. `--alt` setzt `subject_review` auf „offen“, wenn eine Seite neu markiert wird und das Original ungesehen ist. Bekannte Fehlalarme: hochgestellte Fußnotenzeichen, griechische Buchstaben in Prosa.
 
 ### B. Auswertung (`eval/`, nur Entwicklung)
@@ -76,7 +76,7 @@ Stand: 16.12.2026 · Status: mit dem Nutzer abgestimmt (Befragung in drei Runden
 - Pixelobergrenze beim Rendern (40 Megapixel); Übermaß → Fehler mit größtem zulässigem Maßstab.
 - Abschnitt „Security“ in der README: Bedrohungen (bösartige PDF, Prompt-Injection im Text, Pfadflucht, Ressourcenerschöpfung, Klartext entschlüsselter Inhalte), Schutz, Grenzen; Review `ecc:security-review`.
 
-### C. Umbenennung zu PageCite + Englisch – 2.0.0
+### C. Umbenennung zu PageCite + Englisch – 2.0.0 (PR #30, gemergt am 16.12.2026)
 Alle Vorkommen außer `docs/releases/*` und alten CHANGELOG-Einträgen; Plugin-/Marketplace-Namen, `.github/skills/pagecite/`, Installer, Release-ZIP-Präfix, `ARCHIVE.json`, Prüfsummen. README-Dateien: Inhalt von `README.en.md` wird zu `README.md` (Englisch, Einstieg); das bisherige deutsche `README.md` wird zu `README.de.md`; `README.en.md` entfällt. Die Regel in `AGENTS.md` lautet danach „`README.de.md` inhaltlich parallel zu `README.md`“. `SKILL.md` englisch, Vault bleibt deutsch. Der Nutzer benennt das GitHub-Repository um (Weiterleitung der alten URL). Migrationshinweis mit neuen Installationsbefehlen.
 
 ### D. Großbestände – 2.1.0
