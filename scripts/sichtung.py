@@ -13,7 +13,7 @@ Ausgabe (gleiches Layout wie der bisherige Projekt-Helfer):
 Benötigt: pypdfium2. Originale werden nur gelesen.
 """
 from pathlib import Path
-import argparse, collections, contextlib, ctypes, hashlib, io, json, math, os, re, statistics, sys
+import argparse, collections, contextlib, ctypes, hashlib, io, json, math, os, re, shutil, statistics, sys
 from urllib.parse import quote, unquote
 
 try:
@@ -230,17 +230,34 @@ def alte_pruefungen(ordner):
 
 
 def extract(quelle, ziel, alt_ordner=None, ueberschrift=None):
+    """Write into a sibling temp folder and publish it only after check passes (spec 5H)."""
     quelle, ziel = Path(quelle), Path(ziel)
-    sources = sorted(quelle.glob("*.pdf")) if quelle.is_dir() else []
-    if not sources:
-        sys.exit(f"Keine PDFs im Quellordner: {quelle}")
     if ziel.resolve().is_relative_to(quelle.resolve()):
         raise ValueError("Ausgabe muss außerhalb des Quellordners liegen")
     if (ziel / "Seitenindex.md").exists() or (ziel / "manifest.json").exists():
         sys.exit(f"Index oder Manifest in {ziel} existiert bereits. Neuen Ausgabeordner wählen und erst nach Vergleich übernehmen.")
     if ziel.exists() and any(ziel.iterdir()):
         raise FileExistsError("Ausgabeordner muss neu oder leer sein")
-    (ziel / "md").mkdir(parents=True, exist_ok=True)
+    # A sibling keeps the relative source links in md/ identical after the rename.
+    arbeit = ziel.resolve().with_name(f"{ziel.resolve().name}.tmp-{os.getpid()}")
+    try:
+        probleme, unlesbar = _extract_in(quelle, arbeit, alt_ordner, ueberschrift)
+        if not probleme:
+            if ziel.exists():
+                ziel.rmdir()
+            arbeit.rename(ziel)
+        else:
+            print(f"Ausgabe nicht übernommen; {ziel} bleibt unverändert.")
+        return probleme or unlesbar
+    finally:
+        shutil.rmtree(arbeit, ignore_errors=True)
+
+
+def _extract_in(quelle, ziel, alt_ordner, ueberschrift):
+    sources = sorted(quelle.glob("*.pdf")) if quelle.is_dir() else []
+    if not sources:
+        sys.exit(f"Keine PDFs im Quellordner: {quelle}")
+    (ziel / "md").mkdir(parents=True)
     (ziel / "bilder").mkdir(exist_ok=True)
     alt = alte_pruefungen(alt_ordner) if alt_ordner else {}
     kopfzeilen = erstseitenkoepfe(sources)
@@ -336,7 +353,7 @@ def extract(quelle, ziel, alt_ordner=None, ueberschrift=None):
     print(f"{len(records)} PDFs, {seiten} Seiten, {sum(1 for r in records if 'duplicate_of' in r)} Duplikate, "
           f"{sum(p['image'] is not None for r in records for p in r.get('page_index', []))} Bildfälle, "
           f"{uebernommen} Prüfstände übernommen, {unlesbar} nicht lesbar.")
-    return check(ziel, quelle, allow_unreadable=True) or unlesbar
+    return check(ziel, quelle, allow_unreadable=True), unlesbar
 
 
 def check(ziel, quelle=None, allow_unreadable=False):

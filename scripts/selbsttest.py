@@ -536,4 +536,18 @@ with tempfile.TemporaryDirectory() as tmp:
     r = lauf("read", tmp / "out", "Locked.pdf", 1)
     assert r.returncode != 0 and "Traceback" not in r.stderr and "nicht lesbar" in r.stderr, r.stderr
 
+    # Atomic output (spec 5H): the target appears only after a passing check; an abort leaves nothing behind.
+    assert not list(tmp.glob("out.tmp-*")), "temporary folder left after a successful run"
+    import contextlib, sichtung
+    (tmp / "atomic").mkdir()  # an existing empty target must stay untouched
+    for name, broken in (("inhaltsarten", lambda *a: 1 / 0), ("check", lambda *a, **k: 1)):
+        original = getattr(sichtung, name)
+        setattr(sichtung, name, broken)
+        try:
+            with contextlib.suppress(ZeroDivisionError), contextlib.redirect_stdout(None):
+                sichtung.extract(quelle, tmp / "atomic")
+        finally:
+            setattr(sichtung, name, original)
+        assert not any((tmp / "atomic").iterdir()) and not list(tmp.glob("atomic.tmp-*")), name
+
 print("Selbsttest bestanden")
