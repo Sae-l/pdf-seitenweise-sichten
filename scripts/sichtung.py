@@ -243,6 +243,8 @@ def extract(quelle, ziel, alt_ordner=None, ueberschrift=None):
         raise FileExistsError("Ausgabeordner muss neu oder leer sein")
     # A sibling keeps the relative source links in md/ identical after the rename.
     arbeit = ziel.resolve().with_name(f"{ziel.resolve().name}.tmp-{os.getpid()}")
+    arbeit.parent.mkdir(parents=True, exist_ok=True)
+    arbeit.mkdir()  # outside try: a folder that already exists is not ours to delete
     try:
         probleme, unlesbar = _extract_in(quelle, arbeit, alt_ordner, ueberschrift)
         if not probleme:
@@ -260,7 +262,7 @@ def _extract_in(quelle, ziel, alt_ordner, ueberschrift):
     sources = sorted(quelle.glob("*.pdf")) if quelle.is_dir() else []
     if not sources:
         sys.exit(f"Keine PDFs im Quellordner: {quelle}")
-    (ziel / "md").mkdir(parents=True)
+    (ziel / "md").mkdir()
     (ziel / "bilder").mkdir(exist_ok=True)
     passwort = [os.environ.get("PAGECITE_PASSWORD")]
 

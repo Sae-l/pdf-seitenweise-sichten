@@ -6,6 +6,11 @@
 - `[Formel]`: superscripts and subscripts are detected when a PDF sets `1 Tf` and scales the text matrix (htmldoc, cairo); the effective font size now includes the text matrix.
 - `[Formel]`: an arrow (`→`, `⇒`) used as a bullet at the start of a line no longer counts as math.
 - `[Grafik]`: images inside Form XObjects are measured in page space, so a small logo no longer counts as a graphic.
+- `extract` no longer stops at a broken, encrypted or empty PDF: it records `fehler` in `manifest.json` and `nicht lesbar: <reason>` in the index, indexes the other PDFs and exits with a non-zero code; `check` warns about such entries, `search` and `read` keep working. PDFium reports a PDF without pages as a password error, so only files containing `/Encrypt` are called encrypted.
+- `extract` writes into `<target>.tmp-<pid>` and renames it only after `check` passes; an aborted run leaves the target unchanged.
+- Encrypted PDFs: the password comes from `PAGECITE_PASSWORD` or one hidden prompt per run (interactive only), never from an argument. `extract` warns that the decrypted text is plaintext in the output folder; `render` also reads `PAGECITE_PASSWORD`.
+- Rendering is capped at 40 megapixels per page: `render` reports the largest allowed scale, `extract` scales down.
+- New README section "Security" ("Sicherheit" in `README.de.md`).
 
 ## 2.0.0 — 2026-12-16
 

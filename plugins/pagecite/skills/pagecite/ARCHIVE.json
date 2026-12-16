@@ -4,7 +4,7 @@
   "date": "2026-12-16",
   "owner": "Sae-l",
   "source": "Installed Codex skill, created in the Formelsammlung project",
-  "skill_sha256": "1d2b90fd04e572416eebe7b094c40394c058d9180b90b5016d135a257ee20831",
+  "skill_sha256": "4beddd566faf4c303044c993286e3e55ee1137961328733c248bb63842d07374",
   "checks": {
     "rename_2_0_0": "PASS (2026-12-16; plattformtest installs as pagecite, plugin_paket --check, release ZIP with prefix pagecite/ byte-identical and runnable; no old name outside historical files; real plugin install under the new name in Claude Code and Codex not yet performed)",
     "real_pdf_flags_1_7_0": "PASS (2026-12-16; pdf.js test PDFs tracemonkey/TAMReview/alphatrans, 38 pages: flags checked visually on 16 pages, bullet false positive fixed in #28, tables with few rules often not flagged)",

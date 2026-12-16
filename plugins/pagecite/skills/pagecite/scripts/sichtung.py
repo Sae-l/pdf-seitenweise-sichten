@@ -13,7 +13,7 @@ Ausgabe (gleiches Layout wie der bisherige Projekt-Helfer):
 Benötigt: pypdfium2. Originale werden nur gelesen.
 """
 from pathlib import Path
-import argparse, collections, contextlib, ctypes, hashlib, io, json, math, os, re, statistics, sys
+import argparse, collections, contextlib, ctypes, getpass, hashlib, io, json, math, os, re, shutil, statistics, sys
 from urllib.parse import quote, unquote
 
 try:
@@ -121,7 +121,9 @@ def manifest_laden(ordner):
         if not isinstance(name, str) or "/" in name or "\\" in name or Path(name).suffix.lower() != ".pdf" or name in namen:
             raise ValueError("Ungültiger oder doppelter PDF-Name im Manifest")
         namen.add(name)
-        if "duplicate_of" in doc:
+        if "fehler" in doc and (not isinstance(doc["fehler"], str) or not doc["fehler"]):
+            raise ValueError(f"Ungültiger Fehlereintrag: {name}")
+        if "duplicate_of" in doc or "fehler" in doc:
             continue
         if type(doc["pages"]) is not int or doc["pages"] < 1:
             raise ValueError(f"Ungültige Seitenzahl: {name}")
@@ -165,7 +167,7 @@ def aufgabentext(raw, seite, antwortbeginn):
     return raw, False
 
 
-def erstseitenkoepfe(sources):
+def erstseitenkoepfe(sources, oeffnen):
     """Nur wiederkehrende Zeilen im obersten Seitenband als Kopf behandeln."""
     zaehler, gesehen = collections.Counter(), set()
     for source in sources:
@@ -173,9 +175,10 @@ def erstseitenkoepfe(sources):
         if hashwert in gesehen:
             continue
         gesehen.add(hashwert)
-        with pdfium.PdfDocument(source) as doc:
-            if not len(doc):
-                raise ValueError(f"PDF enthält keine Seiten: {source.name}")
+        doc, _ = oeffnen(source)
+        if doc is None:
+            continue
+        with doc:
             page = doc[0]
             textpage = page.get_textpage()
             text = textpage.get_text_bounded(0, page.get_height() * .8, page.get_width(), page.get_height())
@@ -184,6 +187,24 @@ def erstseitenkoepfe(sources):
             textpage.close()
             page.close()
     return {z for z, count in zaehler.items() if count >= max(2, len(gesehen) / 2)}
+
+
+VERSCHLUESSELT = "verschlüsselt, kein gültiges Passwort"
+
+
+def pdf_oeffnen(source, passwort=None):
+    """Return (document, None) or (None, reason) so one bad file does not stop the folder run."""
+    try:
+        document = pdfium.PdfDocument(source, password=passwort)
+    except pdfium.PdfiumError as error:
+        # PDFium also reports a file without pages as a password error; only /Encrypt proves encryption.
+        if getattr(error, "err_code", None) == pdfium_c.FPDF_ERR_PASSWORD and b"/Encrypt" in Path(source).read_bytes():
+            return None, VERSCHLUESSELT
+        return None, "beschädigt oder ohne Seiten"
+    if not len(document):
+        document.close()
+        return None, "keine Seiten"
+    return document, None
 
 
 def sha256(path):
@@ -212,20 +233,48 @@ def alte_pruefungen(ordner):
 
 
 def extract(quelle, ziel, alt_ordner=None, ueberschrift=None):
+    """Write into a sibling temp folder and publish it only after check passes (spec 5H)."""
     quelle, ziel = Path(quelle), Path(ziel)
-    sources = sorted(quelle.glob("*.pdf")) if quelle.is_dir() else []
-    if not sources:
-        sys.exit(f"Keine PDFs im Quellordner: {quelle}")
     if ziel.resolve().is_relative_to(quelle.resolve()):
         raise ValueError("Ausgabe muss außerhalb des Quellordners liegen")
     if (ziel / "Seitenindex.md").exists() or (ziel / "manifest.json").exists():
         sys.exit(f"Index oder Manifest in {ziel} existiert bereits. Neuen Ausgabeordner wählen und erst nach Vergleich übernehmen.")
     if ziel.exists() and any(ziel.iterdir()):
         raise FileExistsError("Ausgabeordner muss neu oder leer sein")
-    (ziel / "md").mkdir(parents=True, exist_ok=True)
+    # A sibling keeps the relative source links in md/ identical after the rename.
+    arbeit = ziel.resolve().with_name(f"{ziel.resolve().name}.tmp-{os.getpid()}")
+    arbeit.parent.mkdir(parents=True, exist_ok=True)
+    arbeit.mkdir()  # outside try: a folder that already exists is not ours to delete
+    try:
+        probleme, unlesbar = _extract_in(quelle, arbeit, alt_ordner, ueberschrift)
+        if not probleme:
+            if ziel.exists():
+                ziel.rmdir()
+            arbeit.rename(ziel)
+        else:
+            print(f"Ausgabe nicht übernommen; {ziel} bleibt unverändert.")
+        return probleme or unlesbar
+    finally:
+        shutil.rmtree(arbeit, ignore_errors=True)
+
+
+def _extract_in(quelle, ziel, alt_ordner, ueberschrift):
+    sources = sorted(quelle.glob("*.pdf")) if quelle.is_dir() else []
+    if not sources:
+        sys.exit(f"Keine PDFs im Quellordner: {quelle}")
+    (ziel / "md").mkdir()
     (ziel / "bilder").mkdir(exist_ok=True)
+    passwort = [os.environ.get("PAGECITE_PASSWORD")]
+
+    def oeffnen(source):
+        document, grund = pdf_oeffnen(source, passwort[0])
+        if grund == VERSCHLUESSELT and passwort[0] is None and sys.stdin.isatty():
+            passwort[0] = getpass.getpass("Passwort für verschlüsselte PDFs (gilt für diesen Lauf): ")  # asked once
+            document, grund = pdf_oeffnen(source, passwort[0])
+        return document, grund
+
     alt = alte_pruefungen(alt_ordner) if alt_ordner else {}
-    kopfzeilen = erstseitenkoepfe(sources)
+    kopfzeilen = erstseitenkoepfe(sources, oeffnen)
     records, gesehen, uebernommen = [], {}, 0
     index = [f"# {ueberschrift or 'Seitenindex: ' + quelle.name}", "",
              "Maschinelle Textextraktion zum Suchen. Formeln, Tabellen und Zeichnungen am Original prüfen.", ""]
@@ -236,7 +285,13 @@ def extract(quelle, ziel, alt_ordner=None, ueberschrift=None):
             records.append(dict(pdf=source.name, sha256=hashwert, duplicate_of=gesehen[hashwert]))
             continue
         gesehen[hashwert] = source.name
-        document = pdfium.PdfDocument(source)
+        document, grund = oeffnen(source)
+        if grund:
+            index += [f"## {source.stem}", f"nicht lesbar: {grund}", ""]
+            records.append(dict(pdf=source.name, sha256=hashwert, fehler=grund))
+            continue
+        if pdfium_c.FPDF_GetSecurityHandlerRevision(document.raw) != -1:
+            print(f"WARNUNG {source.name}: entschlüsselt; Klartext liegt ungeschützt im Ausgabeordner")
         texte, arten = [], []
         for number in range(1, len(document) + 1):
             page = document[number - 1]
@@ -298,7 +353,7 @@ def extract(quelle, ziel, alt_ordner=None, ueberschrift=None):
             if image is None and (thin or damaged or formel or grafik):
                 image = f"bilder/{source.stem}-S{number:03}.png"
                 page = document[number - 1]
-                page.render(scale=1.5).to_pil().save(ziel / image)
+                page.render(scale=min(1.5, groesster_massstab(page))).to_pil().save(ziel / image)
                 page.close()
             pages.append(dict(page=number, characters=len(raw), flags=flags, image=image, **status))
         target = ziel / "md" / f"{source.stem}.md"
@@ -310,16 +365,17 @@ def extract(quelle, ziel, alt_ordner=None, ueberschrift=None):
     (ziel / "Seitenindex.md").write_text("\n".join(index), encoding="utf-8")
     (ziel / "manifest.json").write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
     seiten = sum(r.get("pages", 0) for r in records)
+    unlesbar = sum("fehler" in r for r in records)
     print(f"{len(records)} PDFs, {seiten} Seiten, {sum(1 for r in records if 'duplicate_of' in r)} Duplikate, "
           f"{sum(p['image'] is not None for r in records for p in r.get('page_index', []))} Bildfälle, "
-          f"{uebernommen} Prüfstände übernommen.")
-    return check(ziel, quelle)
+          f"{uebernommen} Prüfstände übernommen, {unlesbar} nicht lesbar.")
+    return check(ziel, quelle, allow_unreadable=True), unlesbar
 
 
-def check(ziel, quelle=None):
+def check(ziel, quelle=None, allow_unreadable=False):
     """Technische Integrität prüfen; kein Nachweis einer Bild- oder Fachprüfung."""
     ziel = Path(ziel)
-    probleme = 0
+    probleme = unlesbar = 0
     try:
         records = manifest_laden(ziel)
     except (OSError, ValueError, KeyError, TypeError) as error:
@@ -334,7 +390,13 @@ def check(ziel, quelle=None):
         print("FEHLER: Dokumentanzahl im Seitenindex stimmt nicht"); probleme += 1
     for d in records:
         name = d["pdf"]
-        if "duplicate_of" not in d:
+        if "fehler" in d:
+            blocks = [block for title, block in gruppen if title == Path(name).stem]
+            if len(blocks) != 1 or f"nicht lesbar: {d['fehler']}" not in blocks[0]:
+                print(f"FEHLER {name}: Fehlereintrag im Index fehlt"); probleme += 1
+            else:
+                print(f"WARNUNG {name}: nicht lesbar ({d['fehler']}); nicht indiziert"); unlesbar += 1
+        elif "duplicate_of" not in d:
             md = ausgabepfad(ziel, d["markdown"])
             if not md.is_file():
                 print(f"FEHLER {md.name}: Markdown fehlt"); probleme += 1
@@ -383,15 +445,28 @@ def check(ziel, quelle=None):
             print(f"UNGEPRÜFT {d['pdf']}: SHA-256 fehlt, neu extrahieren"); probleme += 1
         elif sha256(pdf) != d["sha256"]:
             print(f"VERALTET {d['pdf']}: PDF geändert, neu extrahieren"); probleme += 1
-        elif "duplicate_of" not in d:
-            with pdfium.PdfDocument(pdf) as document:
+        elif "duplicate_of" not in d and "fehler" not in d:
+            document, grund = pdf_oeffnen(pdf)
+            if document is None:  # the SHA-256 above already proves the file is unchanged
+                print(f"HINWEIS {d['pdf']}: Seitenzahl nicht geprüft ({grund})")
+                continue
+            with document:
                 if len(document) != d["pages"]:
                     print(f"FEHLER {d['pdf']}: PDF-Seitenzahl stimmt nicht"); probleme += 1
     if not probleme:
         print("OK: Quellen, Seitenlisten, Indexlinks und eingetragene Bilddateien technisch geprüft.")
-        if any("markdown_sha256" not in d for d in records if "duplicate_of" not in d):
+        if any("markdown_sha256" not in d for d in records if "duplicate_of" not in d and "fehler" not in d):
             print("HINWEIS: Altbestand ohne Rohtext-Prüfsumme; Markdown-Inhaltsintegrität nicht belegt.")
-    return probleme
+    # Unreadable PDFs are recorded results, not broken output: search may use the rest, the exit code still says so.
+    return probleme if allow_unreadable else probleme + unlesbar
+
+
+MAX_PIXEL = 40_000_000  # spec 5H: one rendered page must not exhaust memory
+
+
+def groesster_massstab(page):
+    """Largest scale that keeps the page within MAX_PIXEL, rounded down to 2 decimals."""
+    return math.floor(100 * math.sqrt(MAX_PIXEL / max(page.get_width() * page.get_height(), 1))) / 100
 
 
 def render(pdf, seite, ziel, scale):
@@ -400,9 +475,12 @@ def render(pdf, seite, ziel, scale):
     ziel = Path(ziel)
     if ziel.resolve() == Path(pdf).resolve().parent:
         raise ValueError("Bilder außerhalb des Quellordners speichern")
-    with pdfium.PdfDocument(str(pdf)) as doc:
+    with pdfium.PdfDocument(str(pdf), password=os.environ.get("PAGECITE_PASSWORD")) as doc:
         if not 1 <= seite <= len(doc):
             raise ValueError(f"Seite {seite} außerhalb 1–{len(doc)}")
+        grenze = groesster_massstab(doc[seite - 1])
+        if scale > grenze:
+            raise ValueError(f"Seite zu groß für Maßstab {scale}: höchstens --scale {grenze} (40 Megapixel)")
         ziel.mkdir(parents=True, exist_ok=True)
         out = ausgabepfad(ziel, f"{Path(pdf).stem}-S{seite:03}.png")
         meta = ausgabepfad(ziel, out.stem + ".json")
@@ -427,7 +505,7 @@ def gepruefte_gruppen(ordner):
         raise ValueError("Kein manifest.json gefunden; zuerst extrahieren")
     for manifest in manifests:
         with contextlib.redirect_stdout(io.StringIO()) as log:
-            probleme = check(manifest.parent)
+            probleme = check(manifest.parent, allow_unreadable=True)
         if probleme:
             raise ValueError(f"Sichtung nicht aktuell: {manifest.parent}\n{log.getvalue().strip()}")
         yield manifest.parent, manifest_laden(manifest.parent)
@@ -438,6 +516,8 @@ def dokumentseite(ordner, name, seite):
     if len(treffer) != 1:
         raise ValueError("PDF-Name fehlt oder ist mehrdeutig; Gruppenordner und vollständigen PDF-Namen verwenden")
     group, doc = treffer[0]
+    if "fehler" in doc:
+        raise ValueError(f"PDF nicht lesbar: {doc['fehler']}")
     if "duplicate_of" in doc:
         raise ValueError(f"Byte-identisch; stattdessen {doc['duplicate_of']} lesen")
     if not 1 <= seite <= doc["pages"]:
@@ -455,7 +535,7 @@ def suche(ordner, suchtext, limit=5, offset=0, mit_antworten=False):
     treffer, bildbedarf, ausgeblendet = [], 0, 0
     for group, docs in gepruefte_gruppen(ordner):
         for doc in docs:
-            if "duplicate_of" in doc:
+            if "duplicate_of" in doc or "fehler" in doc:
                 continue
             for number, raw in seitenabschnitte(ausgabepfad(group, doc["markdown"]).read_text(encoding="utf-8")):
                 # Altbestände enthalten noch U+FFFE aus der Silbentrennung.

@@ -552,6 +552,12 @@ with tempfile.TemporaryDirectory() as tmp:
         finally:
             setattr(sichtung, name, original)
         assert not any((tmp / "atomic").iterdir()) and not list(tmp.glob("atomic.tmp-*")), name
+    fremd = tmp / f"foreign.tmp-{os.getpid()}"  # same name as our temp folder, but not ours: never delete it
+    fremd.mkdir()
+    (fremd / "keep.txt").write_text("keep", encoding="utf-8")
+    with contextlib.suppress(FileExistsError), contextlib.redirect_stdout(None):
+        sichtung.extract(quelle, tmp / "foreign")
+    assert (fremd / "keep.txt").is_file(), "extract deleted a folder it did not create"
 
     # Password (decision 11): only from PAGECITE_PASSWORD or one hidden prompt per run, never as an argument.
     locked = tmp / "locked"

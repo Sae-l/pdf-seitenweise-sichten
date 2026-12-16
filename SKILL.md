@@ -23,15 +23,17 @@ Resolve resource paths relative to this loaded `SKILL.md` and use the full scrip
 
 | Command for `scripts/sichtung.py` | Purpose |
 | --- | --- |
-| `extract <pdf-folder> <new-folder> [--alt <previous-folder>] [--titel "…"]` | Extract the PDFs directly inside the folder, skip duplicates; output outside the sources. Never overwrite existing results. |
+| `extract <pdf-folder> <new-folder> [--alt <previous-folder>] [--titel "…"]` | Extract the PDFs directly inside the folder, skip duplicates; output outside the sources. Never overwrite existing results. Unreadable PDFs (broken, encrypted without password, no pages) are listed as `nicht lesbar: <reason>`; the others are indexed, exit code not 0. |
 | `check <folder>` | Check source hash, actual page count, page order of manifest/Markdown/index, links and internal image paths. New extractions carry raw-text checksums; older outputs without them get a notice. |
 | `search <folder> "<words>" [--limit 5] [--offset 0]` | Local word search, also across group folders; all words in file name or page text. Weights file name and start of text; recognises `Aufgabe 9`/`Nr. 9` as the start of an exercise. At most 160 preview characters per hit; continuation shown. |
 | `read <folder> "<name.pdf>" <N> [--offset 0] [--zeichen 12000]` | The chosen PDF page as JSON with source, status, image path if any, and continuation position. |
-| `render <pdf> <N> <work-folder> [--scale 3]` | Render the original page; reuse matching existing images via source/parameter/image hash. Other existing images are kept; then choose a new image folder. Scale greater than 0, at most 6. |
+| `render <pdf> <N> <work-folder> [--scale 3]` | Render the original page; reuse matching existing images via source/parameter/image hash. Other existing images are kept; then choose a new image folder. Scale greater than 0, at most 6 and at most 40 megapixels. |
 | `save <folder> "<name.pdf>" <N> <work-file> [--status offen]` | Save Markdown, TXT, CSV, TEX, PNG or JPEG separately with source and content hashes; never overwrite. |
 | `read <folder> "<name.pdf>" <N> --arbeitsfassung` | Read saved content while source and content hashes still match. Images appear as file paths. |
 
 `search`, `read` and `save` check existing review folders before use. A failed check is no current evidence: clarify the source or extract into a new folder. Before calling other project helpers, check where they write; existing indexes and manifests can otherwise be lost.
+
+Encrypted PDFs: never ask for the password in the chat and never pass it as an argument. Ask the user to set `PAGECITE_PASSWORD` in their own terminal or to run `extract` there (hidden prompt). Text and page images are then plaintext in the output folder.
 
 Output: `Seitenindex.md`, `manifest.json`, `md/<pdf>.md` with `## PDF-Seite N`, `bilder/`. Flags: `[wenig Text]` under 80 characters, `[Zeichen prüfen]` for replacement/private-use characters or mostly control characters, `[Formel]` for superscript/subscript or maths characters (in raw text `mc²` becomes `mc2`), `[Grafik]` for a large raster image or many vector paths (diagram, table; tables with few or no rules often stay unflagged – look at the original for table questions), `[Aufgabe/Beispiel]`, `[Endantworten-Abschnitt]`. Pages with `[Formel]`, `[Grafik]`, `[wenig Text]` or `[Zeichen prüfen]` are rendered in advance. Missing flags prove neither correct formulas nor the absence of images. Recurring headers are filtered from previews.
 

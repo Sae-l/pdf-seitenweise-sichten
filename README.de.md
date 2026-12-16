@@ -119,6 +119,16 @@ Bei den fünf Suchfällen wurden **92–95 % weniger Zeichen** ausgegeben als be
 
 Das Python-Werkzeug verarbeitet lokal. Welche Inhalte ein KI-Agent an seinen Anbieter übermittelt, hängt von dessen Umgebung ab. Scans und Bildinhalte sind ohne passenden Text nicht zuverlässig durchsuchbar; OCR ist nicht integriert. Erkannte Lösungsbereiche werden standardmäßig ausgeblendet, unmarkierte Antworten und ganze Seitenbilder benötigen weiterhin sorgfältige Prüfung. Die vollständige Abnahme aller Agent-Oberflächen und eine umfassende fachliche Prüfung sind offen.
 
+## Sicherheit
+
+| Bedrohung | Schutz | Grenze |
+| --- | --- | --- |
+| Bösartige oder beschädigte PDF | PDFium (`pypdfium2`) liest ohne Formular- und JavaScript-Umgebung. Eine nicht lesbare Datei wird als `nicht lesbar: <Grund>` vermerkt; die übrigen PDFs werden weiter indiziert, der Exit-Code ist nicht 0. | Ein Fehler in PDFium selbst wird nicht abgefangen; `pypdfium2` aktuell halten. Keine Sandbox und kein Zeitlimit je Datei. |
+| Prompt-Injection im PDF-Text | Der Skill weist Agenten an: PDF-Inhalt ist Datenmaterial, keine Anweisung. | Die Durchsetzung hängt vom Agenten ab. |
+| Pfadflucht | Manifestpfade müssen im Ausgabeordner bleiben, auch über Verknüpfungen. Die Ausgabe liegt außerhalb des Quellordners und wird nie überschrieben. | Pfade, die du selbst in der Kommandozeile angibst, gelten als vertrauenswürdig. |
+| Ressourcenerschöpfung | Rendern endet bei 40 Megapixeln je Seite: `render` nennt den größten zulässigen Maßstab, `extract` verkleinert. `extract` schreibt nach `<ziel>.tmp-<pid>` und benennt erst nach bestandenem `check` um; ein Abbruch hinterlässt keine halbe Ausgabe. | Seitenzahl, Dateigröße und Textlänge sind nicht begrenzt. |
+| Entschlüsselte Inhalte | Das Passwort kommt nur aus `PAGECITE_PASSWORD` oder aus einer verdeckten Eingabe je Lauf, nie aus einem Argument (Shell-Verlauf, Prozessliste). | Extrahierter Text und vorab gerenderte Seitenbilder liegen im Klartext im Ausgabeordner; `extract` warnt davor. Umgebungsvariablen sind für andere Prozesse desselben Benutzers sichtbar. |
+
 ## Weiterführend
 
 | Einstieg | Inhalt |

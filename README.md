@@ -119,6 +119,16 @@ In the five search tasks the output contained **92–95 % fewer characters** tha
 
 The Python tool runs locally. What an AI agent sends to its provider depends on that agent's environment. Scans and image-only content cannot be searched without a text layer; OCR is not included. Search matches words literally, not by meaning. Solution detection is heuristic: unmarked answers and answers inside images still need care. A full acceptance test of all agent interfaces and a complete content review are still open.
 
+## Security
+
+| Threat | Protection | Limit |
+| --- | --- | --- |
+| Malicious or broken PDF | Parsed by PDFium (`pypdfium2`) without its form and JavaScript environment. A file that cannot be opened is recorded as `nicht lesbar: <reason>`; the other PDFs are still indexed and the exit code is not 0. | A flaw in PDFium itself is not contained; keep `pypdfium2` up to date. There is no sandbox and no time limit per file. |
+| Prompt injection in PDF text | The skill tells agents that PDF content is data, not instructions. | Enforcement depends on the agent. |
+| Path escape | Manifest paths must stay inside the output folder, also through links. Output must lie outside the source folder and is never overwritten. | Paths you pass on the command line are trusted. |
+| Resource exhaustion | Rendering stops at 40 megapixels per page: `render` names the largest allowed scale, `extract` scales down. `extract` writes to `<target>.tmp-<pid>` and renames it only after `check` passes, so an aborted run leaves no half-written output. | Page count, file size and text length are not capped. |
+| Decrypted content | The password comes only from `PAGECITE_PASSWORD` or one hidden prompt per run, never from an argument (shell history, process list). | Extracted text and pre-rendered page images are plaintext in the output folder; `extract` warns about this. Environment variables are visible to other processes of the same user. |
+
 ## More
 
 | Link | Content |
