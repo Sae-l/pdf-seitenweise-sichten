@@ -1,0 +1,19 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "pagecite",
+  "version": "1.7.0",
+  "description": "PageCite: token-efficient, page-cited review of local PDFs (slides, exercise sheets, manuals, papers): page index, per-page Markdown, flags for formulas and graphics, targeted original-page rendering.",
+  "author": {
+    "name": "Sae-l"
+  },
+  "homepage": "https://github.com/Sae-l/pagecite",
+  "repository": "https://github.com/Sae-l/pagecite",
+  "license": "MIT",
+  "keywords": [
+    "pdf",
+    "lecture-notes",
+    "study",
+    "markdown",
+    "token-efficient"
+  ]
+}

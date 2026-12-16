@@ -32,3 +32,4 @@ tags: ["pdf-sichtung", "entscheidung"]
 | 26.10.2026 | Erfolgskriterien Z1–Z4 ergänzen E1–E6 | E1–E6 messen Indexgröße und Integrität, nicht Kosten und Richtigkeit pro Frage | – |
 | 26.10.2026 | Projektbeispiel aus dem Skill-Paket in den Vault verschoben ([[92 Projektbeispiel Formelsammlung]]) | Projektpfade gehören nicht in einen allgemeinen Skill | – |
 | 26.10.2026 | Ziel, Plan und Entscheidungen nur im Vault; `docs/plan-*` und `docs/umsetzung-*` sind historische Nachweise | Eine Quelle statt verstreuter Stände | – |
+| 16.12.2026 | Neuer Name **PageCite** (Repository, Skill, Plugin `pagecite`); `README.md` und `SKILL.md` englisch, `README.de.md` deutsch | Kurz, beschreibt die seitengenaue Quellenangabe; ohne Treffer auf skills.sh, keine gleichnamige Software gefunden; Docufy, Doculab, Doculoop wegen bestehender Marken/Produkte verworfen | Installationsbefehle ändern sich (2.0.0); siehe `specs/001-weiterentwicklung/spec.md` |

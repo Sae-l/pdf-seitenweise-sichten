@@ -3,7 +3,7 @@
 
   python scripts/install_projekt.py <vorhandener-projektordner>
 
-Erzeugt .agents/skills/pdf-seitenweise-sichten und .claude/skills/pdf-seitenweise-sichten.
+Erzeugt .agents/skills/pagecite und .claude/skills/pagecite.
 Bestehende Ziele bleiben unverändert. Original-PDFs werden nicht kopiert.
 """
 import argparse
@@ -12,7 +12,7 @@ import shutil
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-NAME = "pdf-seitenweise-sichten"
+NAME = "pagecite"
 
 
 def install(project):

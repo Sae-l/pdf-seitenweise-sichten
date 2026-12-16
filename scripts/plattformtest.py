@@ -10,7 +10,7 @@ import unittest
 from reportlab.pdfgen import canvas
 
 ROOT = Path(__file__).resolve().parents[1]
-NAME = "pdf-seitenweise-sichten"
+NAME = "pagecite"
 
 
 class Installationstest(unittest.TestCase):

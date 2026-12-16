@@ -1,6 +1,6 @@
 ---
 title: "00 Start"
-description: "Einstieg in den Plan für pdf-seitenweise-sichten: Ziel, aktueller Stand, historische Pläne, Entscheidungen und Prüfwege."
+description: "Einstieg in den Plan für pagecite: Ziel, aktueller Stand, historische Pläne, Entscheidungen und Prüfwege."
 type: moc
 language: de
 created: 2026-10-22
@@ -9,17 +9,17 @@ status: aktiv
 tags: ["pdf-sichtung", "moc"]
 ---
 
-# pdf-seitenweise-sichten – Plan und Nachweise
+# pagecite – Plan und Nachweise
 
 > [!success] Aktueller Stand: v1.7.0
-> Gezielte Suche, einzelne Seiten lesen, Originalbilder prüfen und Arbeitsfassungen mit Quellenbezug wiederverwenden; Seiten mit Formeln und Grafiken werden markiert und vorab gerendert. [Release](https://github.com/Sae-l/pdf-seitenweise-sichten/releases/tag/v1.7.0) · [Plugin](../README.md#mit-deinem-agenten-nutzen) · [Installation](../docs/installation.md) · [Messung und offene Grenzen](../docs/umsetzung-pdf-werkzeug-2026-10-24.md).
+> Gezielte Suche, einzelne Seiten lesen, Originalbilder prüfen und Arbeitsfassungen mit Quellenbezug wiederverwenden; Seiten mit Formeln und Grafiken werden markiert und vorab gerendert. [Release](https://github.com/Sae-l/pagecite/releases/tag/v1.7.0) · [Plugin](../README.md#mit-deinem-agenten-nutzen) · [Installation](../docs/installation.md) · [Messung und offene Grenzen](../docs/umsetzung-pdf-werkzeug-2026-10-24.md).
 
 **Zweck:** ein projektunabhängiger Skill, der PDF-Referenzen beliebiger Projekte einmal lokal in Rohtext, Seitenbilder und einen Index zerlegt, damit die KI pro Frage nur die passenden Stellen lädt. Details: [[10 Ziel und Erfolgskriterien]].
 
 Dieser Vault ist die einzige Quelle für Ziel, Plan und Entscheidungen. Der Einstieg für neue Nutzer steht in der [Projektübersicht](../README.md); `docs/plan-*` und `docs/umsetzung-*` sind historische Nachweise.
 
 > [!info] Stand 22.10.2026
-> v1.3.0 gebaut und am CuD-Satz gemessen: E1–E5 erfüllt (siehe [[20 Ist-Stand und Messung]]). Weiterentwicklung danach: Karte [PDF-Pipeline über v1.3.0 hinaus](https://github.com/Sae-l/pdf-seitenweise-sichten/issues/3).
+> v1.3.0 gebaut und am CuD-Satz gemessen: E1–E5 erfüllt (siehe [[20 Ist-Stand und Messung]]). Weiterentwicklung danach: Karte [PDF-Pipeline über v1.3.0 hinaus](https://github.com/Sae-l/pagecite/issues/3).
 
 ## Lesereihenfolge
 

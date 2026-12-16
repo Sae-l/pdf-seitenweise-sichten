@@ -1,131 +1,132 @@
-# PDF-Unterlagen gezielt sichten
+# PageCite
 
-**Deutsch** · [English](README.en.md)
+**English** · [Deutsch](README.de.md)
 
-**Die passende Seite finden. Text und Bilder prüfen. Inhalte mit Quellen weiterverwenden.**
+Search PDF material page by page – every answer with its page.
 
-Ein lokales Python-Werkzeug und Agent-Skill für Vorlesungsfolien, Übungsblätter und Formelsammlungen. Für alle, die aus umfangreichen PDFs gezielt Wissen erschließen möchten, ohne jedes Mal das ganze Dokument in den KI-Kontext zu laden.
+**Find the right page. Check text and images. Reuse content with its source.**
 
-![Vom kompakten Seitenindex zum relevanten Text und zur Prüfung an der Originalseite.](docs/assets/ablauf.svg)
+A local Python tool and agent skill for lecture slides, exercise sheets and formula collections. For anyone who wants to work with large PDFs without loading the whole document into an AI context every time.
+
+![From a compact page index to the relevant text and a check against the original page.](docs/assets/ablauf.svg)
 
 <p align="center">
-  <a href="https://github.com/Sae-l/pdf-seitenweise-sichten/releases/tag/v1.7.0"><strong>v1.7.0 herunterladen</strong></a> ·
-  <a href="#schnellstart">Schnellstart</a> ·
-  <a href="references/gezielte-nutzung.md">Nutzungsbeispiele</a> ·
-  <a href="#prüfstand">Prüfnachweise</a>
+  <a href="https://github.com/Sae-l/pagecite/releases/tag/v1.7.0"><strong>Download v1.7.0</strong></a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#use-it-with-your-agent">Agents</a> ·
+  <a href="#verification">Verification</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Sae-l/pdf-seitenweise-sichten/actions/workflows/checks.yml"><img src="https://github.com/Sae-l/pdf-seitenweise-sichten/actions/workflows/checks.yml/badge.svg?branch=main" alt="Aktueller Status der Windows- und Linux-CI" /></a>
+  <a href="https://github.com/Sae-l/pagecite/actions/workflows/checks.yml"><img src="https://github.com/Sae-l/pagecite/actions/workflows/checks.yml/badge.svg?branch=main" alt="Current status of the Windows and Linux CI" /></a>
 </p>
 
-## Weniger suchen. Gezielter arbeiten.
+> The tool's messages, index headings and the detailed documentation are in German. Commands, file names and JSON fields are the same in every language.
 
-| Dein Vorhaben | Was das Werkzeug liefert |
+## Search less. Work more precisely.
+
+| Your goal | What the tool provides |
 | --- | --- |
-| Eine Erklärung oder Aufgabe finden | Wenige kurze Treffer mit Dokument und PDF-Seite; auch für Angaben wie „Aufgabe 9“. |
-| Text, Formeln und Diagramme verstehen | Einzelne Textseiten und bei Bedarf das gerenderte Originalbild. |
-| Inhalte weiterverwenden | Getrennte Arbeitsfassungen als Markdown, LaTeX, CSV oder Bilddatei mit Quellenbezug. |
-| Später mit denselben Unterlagen arbeiten | Prüfung auf geänderte Quellen und Wiederverwendung unveränderter Ergebnisse. |
+| Find an explanation or an exercise | A few short hits with document and PDF page, also for queries like "Aufgabe 9" (exercise 9). |
+| Understand text, formulas and diagrams | Single text pages and, if needed, the rendered original page as an image. |
+| Reuse content | Separate working copies as Markdown, LaTeX, CSV or image files, linked to their source. |
+| Work with the same material later | Detection of changed sources and reuse of unchanged results. |
 
-**Zwei Bausteine, ein Ablauf:** Das [Python-Werkzeug](scripts/sichtung.py) erledigt Suche, Extraktion und Integritätsprüfung. Der [Skill](SKILL.md) führt einen Agenten durch Auswahl, Originalabgleich und Quellenangaben. Das Werkzeug funktioniert auch ohne KI.
+**Two parts, one workflow:** the [Python tool](scripts/sichtung.py) handles search, extraction and integrity checks. The [skill](SKILL.md) guides an agent through selecting pages, checking the original and citing sources. The tool also works without AI.
 
-## Schnellstart
+## Quick start
 
-Du brauchst **Python 3.12 oder neuer** und Git. Unter macOS/Linux gegebenenfalls `python3` verwenden.
+You need **Python 3.12 or newer** and Git. On macOS/Linux use `python3` if `python` is not available.
 
 ```sh
-git clone --branch v1.7.0 --depth 1 https://github.com/Sae-l/pdf-seitenweise-sichten.git
-cd pdf-seitenweise-sichten
+git clone --branch v1.7.0 --depth 1 https://github.com/Sae-l/pagecite.git
+cd pagecite
 python -m pip install -r scripts/requirements.txt
 ```
 
-Lege eigene PDFs in einen Ordner, beispielsweise `../Unterlagen`. Danach:
+Put your own PDFs in a folder, for example `../Material`. Then:
 
 ```sh
-# Einmal lokal erschließen; einen neuen Ausgabeordner verwenden.
-python scripts/sichtung.py extract "../Unterlagen" "../Unterlagen_Sichtung"
+# Index once, locally; always use a new output folder.
+python scripts/sichtung.py extract "../Material" "../Material_Sichtung"
 
-# Gezielt suchen, statt das gesamte Dokument zu laden.
-python scripts/sichtung.py search "../Unterlagen_Sichtung" "Kraft Beschleunigung"
+# Search instead of loading the whole document.
+python scripts/sichtung.py search "../Material_Sichtung" "force acceleration"
 ```
 
-Die Treffer nennen Datei und PDF-Seite. Mit diesen Werten lesen:
+Each hit names the file and the PDF page. Read that page:
 
 ```sh
-# Beispiel: Dateiname und Seite durch einen tatsächlichen Treffer ersetzen.
-python scripts/sichtung.py read "../Unterlagen_Sichtung" "Mechanik.pdf" 7
+# Example: replace file name and page with an actual hit.
+python scripts/sichtung.py read "../Material_Sichtung" "Mechanics.pdf" 7
 ```
 
-Die Originale bleiben erhalten. PDFs werden direkt im angegebenen Quellordner gesucht; Unterordner werden nicht automatisch mitextrahiert. [Installation, ZIP-Nutzung und Updates →](docs/installation.md)
+The original PDFs are never modified. Only PDFs directly inside the given folder are processed; subfolders are not included automatically. On Windows, PDFs and output may be on different drives. Installation, ZIP use and updates: [docs/installation.md](docs/installation.md) (German).
 
-## Mit deinem Agenten nutzen
+## Use it with your agent
 
-Als Plugin aus diesem Repository (Python mit `pypdfium2` und `Pillow` muss lokal vorhanden sein):
+As a plugin from this repository (Python with `pypdfium2` and `Pillow` must be installed locally):
 
 ```text
-/plugin install pdf-seitenweise-sichten --marketplace Sae-l/pdf-seitenweise-sichten
+/plugin install pagecite --marketplace Sae-l/pagecite
 ```
 
-Das ist der Befehl für Claude Code. Für Codex lautet er `codex plugin marketplace add Sae-l/pdf-seitenweise-sichten`, danach `codex plugin add pdf-seitenweise-sichten@sae-l-skills`. Cursor und VS Code/Copilot lesen den Skill aus der Projektkopie unten. Ein Agent kann die Einrichtung selbst übernehmen: [Anleitung für Agenten](AGENTS.md#installation-für-nutzer). Der Ordner [`plugins/`](plugins/pdf-seitenweise-sichten) ist die daraus erzeugte Plugin-Kopie von `SKILL.md`, `scripts/` und `references/`; geändert wird nur an der Quelle.
+That is the Claude Code command. For Codex: `codex plugin marketplace add Sae-l/pagecite`, then `codex plugin add pagecite@sae-l-skills`. Cursor and VS Code/Copilot read the skill from a project copy (below). An agent can do the setup itself: [instructions for agents](AGENTS.md#installation-für-nutzer). The [`plugins/`](plugins/pagecite) folder is a generated copy of `SKILL.md`, `scripts/` and `references/`; changes are made only in the source files.
 
-Alternativ installierst du den Skill aus dem geklonten Repository in ein **bereits vorhandenes Zielprojekt**:
+Alternatively, install the skill from the cloned repository into an **existing project**:
 
 ```sh
-python scripts/install_projekt.py "../Mein-Projekt"
+python scripts/install_projekt.py "../My-Project"
 ```
 
-Der Installer erzeugt vollständige Kopien unter `.agents/skills/` und `.claude/skills/`. Bestehende Kopien werden geschützt. Bereitstellung ist für Codex, Claude Code, Antigravity und Copilot beschrieben; vollständige Agent-Endabnahmen bleiben getrennt von den technischen Tests.
+This creates full copies under `.agents/skills/` and `.claude/skills/`. Existing copies are never overwritten.
 
-Beispielauftrag nach dem Aktivieren des Skills:
+Example request once the skill is active:
 
 ```text
-Finde die Aufgabe zum schiefen Wurf in meinen Unterlagen.
-Nenne Dokument, PDF-Seite und Aufgabennummer.
-Prüfe Formeln am Originalbild und verrate keine Endantwort.
+Find the projectile motion exercise in my material.
+Name the document, PDF page and exercise number.
+Check formulas against the original page image and do not reveal the final answer.
 ```
 
-Aktivierung, globale Verknüpfungen und Cloud-Voraussetzungen stehen in der [Installationsanleitung](docs/installation.md).
+## From source to working copy
 
-## Von der Quelle zur Arbeitsfassung
+**Search → read the page → look at the original → save what you need.**
 
-**Suchen → Seite lesen → Original ansehen → benötigte Inhalte speichern.**
+`search` returns at most five short hits by default. `read` returns the selected page and shows when a long text continues. For formulas, tables and diagrams, look at the actual page image. `save` then stores a working copy you prepared, together with source and content hashes.
 
-`search` liefert standardmäßig höchstens fünf kurze Treffer. `read` liest die gewählte Seite mit sichtbarer Fortsetzung bei langen Texten. Für Formeln, Tabellen und Diagramme folgt die tatsächliche Bildansicht. Anschließend kann `save` eine selbst erstellte Arbeitsfassung mit Quellen- und Inhaltshashes sichern.
-
-| Befehl | Aufgabe |
+| Command | Purpose |
 | --- | --- |
-| `extract` | PDFs lokal erschließen und einen Seitenindex anlegen |
-| `search` / `read` | Passende Inhalte finden und einzelne Seiten lesen |
-| `render` | Eine Originalseite als Bild bereitstellen |
-| `save` | Eine aufbereitete Datei mit Quelle und Prüfstatus speichern |
-| `check` | Quellen, Seitenlisten, Links und Bildreferenzen technisch prüfen |
+| `extract` | Index PDFs locally and create a page index |
+| `search` / `read` | Find matching content and read single pages |
+| `render` | Provide an original page as an image |
+| `save` | Store a prepared file with its source and review status |
+| `check` | Technically verify sources, page lists, links and image references |
 
-Die [Nutzungsbeispiele](references/gezielte-nutzung.md) zeigen den vollständigen Ablauf einschließlich Wiederverwendung und Lösungsschutz.
+Detected solution sections (headings such as `Solutions`, `Answers`, `Lösungen`) are hidden by default; `--mit-antworten` includes them explicitly. Worked examples: [references/gezielte-nutzung.md](references/gezielte-nutzung.md) (German).
 
-## Prüfstand
+## Verification
 
-- **Automatisierte Technik:** Selbsttest, portable Installation, Plugin-Paket, Vault, Syntax und Prüfsummen werden auf Windows und Linux geprüft. [GitHub Actions](https://github.com/Sae-l/pdf-seitenweise-sichten/actions/workflows/checks.yml)
-- **Reale Unterlagen:** 27 MPG1-PDFs mit 218 Seiten neu extrahiert und geprüft; fünf festgelegte Suchfälle, zwei tatsächlich betrachtete Originalseiten und eine wiederverwendete Formel-Arbeitsfassung. [Messung und Grenzen](docs/umsetzung-pdf-werkzeug-2026-10-24.md)
-- **Paketintegrität:** Das Release enthält das Skill-ZIP und dessen SHA-256-Datei. Die [Repository-Prüfsummen](SHA256SUMS) betreffen dagegen die aufgeführten Quelldateien.
+- **Automated checks:** self-test, portable installation, plugin package, vault, syntax and checksums run on Windows and Linux. [GitHub Actions](https://github.com/Sae-l/pagecite/actions/workflows/checks.yml)
+- **Real material:** 27 PDFs with 218 pages freshly extracted and checked; five fixed search tasks, two original pages actually inspected and one formula working copy reused. [Measurement and limits](docs/umsetzung-pdf-werkzeug-2026-10-24.md) (German)
+- **Package integrity:** each release contains the skill ZIP and its SHA-256 file. The [repository checksums](SHA256SUMS) cover the listed source files.
 
-Bei den fünf Suchfällen wurden **92–95 % weniger Zeichen** ausgegeben als beim vollständigen jeweiligen Gruppenindex. Das misst die Auswahlphase, keine allgemeine Tokenersparnis und keine vollständige Bearbeitung einschließlich Bildern.
+In the five search tasks the output contained **92–95 % fewer characters** than the full index of the respective group. This measures the selection step only: it is not a general token saving and does not include images.
 
-**Prüfstatus bleibt präzise:** Indiziert, als Text gelesen, im Originalbild angesehen und fachlich geprüft sind getrennte Zustände. Ein Hashvergleich oder erzeugtes Bild bestätigt keine mathematische Richtigkeit.
+**Review states stay distinct:** indexed, read as text, inspected as original image and reviewed for content are separate states. A matching hash or a rendered image does not confirm that a formula is mathematically correct.
 
-## Was du wissen solltest
+## What you should know
 
-Das Python-Werkzeug verarbeitet lokal. Welche Inhalte ein KI-Agent an seinen Anbieter übermittelt, hängt von dessen Umgebung ab. Scans und Bildinhalte sind ohne passenden Text nicht zuverlässig durchsuchbar; OCR ist nicht integriert. Erkannte Lösungsbereiche werden standardmäßig ausgeblendet, unmarkierte Antworten und ganze Seitenbilder benötigen weiterhin sorgfältige Prüfung. Die vollständige Abnahme aller Agent-Oberflächen und eine umfassende fachliche Prüfung sind offen.
+The Python tool runs locally. What an AI agent sends to its provider depends on that agent's environment. Scans and image-only content cannot be searched without a text layer; OCR is not included. Search matches words literally, not by meaning. Solution detection is heuristic: unmarked answers and answers inside images still need care. A full acceptance test of all agent interfaces and a complete content review are still open.
 
-## Weiterführend
+## More
 
-| Einstieg | Inhalt |
+| Link | Content |
 | --- | --- |
-| [Installation und Updates](docs/installation.md) | Passender Weg für Projekt, ZIP, globale Verknüpfungen und Cloud |
-| [Nutzungsbeispiele](references/gezielte-nutzung.md) | Suche, Seitenlesen, Bilder und Arbeitsfassungen |
-| [Skill-Anweisung](SKILL.md) | Verbindlicher Ablauf für Agenten |
-| [Änderungen](CHANGELOG.md) · [Release-Hinweise](docs/releases/v1.7.0.md) | Neuerungen und Versionsgrenzen |
-| [Plan und Nachweise](Obsidian-Plan/00%20Start.md) | Entscheidungen, frühere Messungen und offene Schritte |
-| [Mitwirken](CONTRIBUTING.md) | Fehler melden und Änderungen nachvollziehbar prüfen |
+| [Installation and updates](docs/installation.md) | Project, ZIP, global links and cloud (German) |
+| [Usage examples](references/gezielte-nutzung.md) | Search, page reading, images and working copies (German) |
+| [Skill instructions](SKILL.md) | Binding workflow for agents (German) |
+| [Changes](CHANGELOG.md) · [Release notes](docs/releases/v1.7.0.md) | What changed and known limits (German) |
+| [Contributing](CONTRIBUTING.md) | Reporting bugs and checking changes (German) |
 
-[MIT-Lizenz](LICENSE) für eigenen Code und Dokumentation. Rechte an fremden PDF-Unterlagen bleiben bei deren Rechteinhabern. Entwickelt von [Sae-l](https://github.com/Sae-l), entstanden im Formelsammlungsprojekt.
+[MIT License](LICENSE) for the code and documentation in this repository. Rights to third-party PDF material remain with their owners. Developed by [Sae-l](https://github.com/Sae-l), originally for a formula collection project.

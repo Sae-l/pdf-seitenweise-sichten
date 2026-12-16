@@ -2,6 +2,9 @@
 
 ## Unveröffentlicht
 
+- **Neuer Name: PageCite** (Repository, Skill und Plugin `pagecite`). Installationsbefehle ändern sich: Claude Code `/plugin install pagecite --marketplace Sae-l/pagecite`, Codex `codex plugin add pagecite@sae-l-skills`. Alte Installation `pdf-seitenweise-sichten` vorher entfernen. Befehle, Optionen und Ausgabeformat von `scripts/sichtung.py` bleiben unverändert; bestehende Sichtungen bleiben gültig.
+- `README.md` und `SKILL.md` sind jetzt Englisch; die deutsche Startseite heißt `README.de.md`, `README.en.md` entfällt.
+
 ## 1.7.0 — 2026-12-16
 
 - Neue Seitenflags `[Formel]` und `[Grafik]`; diese Seiten werden bei `extract` vorab gerendert. Bisher wurde `E = mc²` lautlos zu `E = mc2` und `xᵢ` zu `xi`, ohne Flag und ohne Bild. `[Formel]` erkennt Hoch-/Tiefstellung über Schriftgröße und Grundlinie im Text von pdfium sowie Mathezeichen; `[Grafik]` ein Rasterbild über 2 % der Seitenfläche oder mindestens 15 Vektorpfade. Ab vier Seiten gilt, was mindestens die Hälfte der Seiten trägt (Folienvorlage, Rahmen, Hintergrundbild), nicht als Grafik; die Pfadgrenze ist dann das Doppelte des Dokumentmedians, höchstens 60, damit reine Diagramm-Dokumente erkannt bleiben. Hoch-/Tiefstellung zählt nur direkt rechts neben dem vorigen Zeichen (Titel mit Untertitel löst nichts aus) und ab 8 % Grundlinienversatz (typische LaTeX-Indizes). Mikro- und Ohmzeichen zählen als Mathezeichen. Fußnotenzeichen können ebenfalls `[Formel]` auslösen; im Zweifel wird eher ein Bild zu viel als zu wenig erzeugt. Kosten am synthetischen Messsatz (490 Seiten): Erkennung ca. 9 ms je Seite, Index +3 Zeichen je Seite. Bestehende Sichtungen erhalten die Flags erst nach Neuextraktion in einen neuen Ordner. `--alt` übernimmt den Prüfstatus, setzt aber `subject_review` auf „offen“, wenn eine Seite neu `[Formel]` oder `[Grafik]` erhält und das Original noch nicht angesehen wurde. Regressionstests ergänzt.

@@ -4,13 +4,13 @@
   "files": [
     {
       "path": "00 Start.md",
-      "bytes": 2450,
-      "sha256": "68cb72fce5fe62b8d75329bffc68aff04c0f2e73f0b1bc9aed569466d13ac8f1"
+      "bytes": 2390,
+      "sha256": "efefd389b9e34070006d8954833da885e6efff0a8ad23aef8cb489ccff0e38cf"
     },
     {
       "path": "10 Ziel und Erfolgskriterien.md",
-      "bytes": 5295,
-      "sha256": "4c6bc5b6404e2889bd7b8af2a7672d4a5a93cee860554c23693ddb7e7c5f6f41"
+      "bytes": 5265,
+      "sha256": "4b277f0916fcf57c239361b03edc07235e78e8dbb40ed6265041863201233c7f"
     },
     {
       "path": "15 Glossar.md",
@@ -29,13 +29,13 @@
     },
     {
       "path": "31 Plattformen und Installation.md",
-      "bytes": 6229,
-      "sha256": "4739138946d7530330ed1ae19950a384e1566a2147a35daf6ace3b1cd3d5dfc0"
+      "bytes": 6094,
+      "sha256": "e39402b85ebf5d9c070733220b69ddeb6b3fd904660793b700d54ec1ae08f276"
     },
     {
       "path": "40 Entscheidungen.md",
-      "bytes": 4278,
-      "sha256": "55ca5c89b277307b1131141985321d1f3aac00e9a5824600301019b303228f17"
+      "bytes": 4696,
+      "sha256": "2548bac961d9ebb949d572107aeb53ff1646432ff78d6df033b23be2f5985e7f"
     },
     {
       "path": "50 Parkplatz.md",
