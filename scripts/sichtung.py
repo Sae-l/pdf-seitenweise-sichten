@@ -13,11 +13,12 @@ Ausgabe (gleiches Layout wie der bisherige Projekt-Helfer):
 Benötigt: pypdfium2. Originale werden nur gelesen.
 """
 from pathlib import Path
-import argparse, collections, contextlib, hashlib, io, json, math, os, re, sys
+import argparse, collections, contextlib, ctypes, hashlib, io, json, math, os, re, statistics, sys
 from urllib.parse import quote, unquote
 
 try:
     import pypdfium2 as pdfium
+    import pypdfium2.raw as pdfium_c
     from PIL import Image
 except ImportError:
     sys.exit("PDF-Abhängigkeit fehlt: pypdfium2 und Pillow aus scripts/requirements.txt bereitstellen")
@@ -40,6 +41,39 @@ def quellverweis(source, md_ordner):
         return Path(os.path.relpath(source, md_ordner)).as_posix()
     except ValueError:
         return Path(source).resolve().as_posix()
+
+
+MATHE = re.compile("[∫∑∏√∂∇∆±×÷≤≥≈≠≡∞→⇒⇔∈∉⊂⊆∀∃α-ωΓΔΘΛΞΠΣΦΨΩµΩ]")  # mit Mikro- und Ohmzeichen
+
+
+def inhaltsarten(page, textpage):
+    """(Hoch-/Tiefstellung, Lagen großer Rasterbilder, Anzahl Vektorpfade) einer Seite.
+
+    Hoch-/Tiefstellungen gehen im Rohtext lautlos verloren (mc² → mc2, xᵢ → xi): kleinere Schrift
+    direkt rechts neben dem vorigen Zeichen, Grundlinie leicht versetzt (nicht: nächste Zeile, Untertitel)."""
+    versetzt, vorher, tp = False, None, textpage.raw  # vorher: (Index, Schriftgröße) des letzten sichtbaren Zeichens
+    x0, y0, x1, y1 = (ctypes.c_double() for _ in range(4))
+    for i in range(textpage.count_chars()):
+        if chr(pdfium_c.FPDFText_GetUnicode(tp, i)).isspace():
+            continue
+        groesse = pdfium_c.FPDFText_GetFontSize(tp, i)
+        if vorher and abs(groesse - vorher[1]) > .1 * max(groesse, vorher[1]):
+            pdfium_c.FPDFText_GetCharOrigin(tp, vorher[0], x0, y0)
+            pdfium_c.FPDFText_GetCharOrigin(tp, i, x1, y1)
+            gross = max(groesse, vorher[1])
+            if 0 <= x1.value - x0.value < 2 * gross and .08 * gross < abs(y1.value - y0.value) < .6 * gross:
+                versetzt = True
+                break
+        vorher = (i, groesse)
+    flaeche, bilder, pfade = page.get_width() * page.get_height(), [], 0
+    for obj in page.get_objects(filter=(pdfium_c.FPDF_PAGEOBJ_IMAGE, pdfium_c.FPDF_PAGEOBJ_PATH)):
+        if obj.type == pdfium_c.FPDF_PAGEOBJ_PATH:
+            pfade += 1
+            continue
+        links, unten, rechts, oben = obj.get_bounds()
+        if (rechts - links) * (oben - unten) > .02 * flaeche:  # Logos und Icons zählen nicht
+            bilder.append((round(links), round(unten), round(rechts), round(oben)))
+    return versetzt, bilder, pfade
 
 
 INHALT = re.compile(r"(?im)^[ \t]*(?:Inhaltsverzeichnis|Inhalt|Contents|Table of Contents)[ \t]*:?[ \t]*$")
@@ -152,9 +186,10 @@ def alte_pruefungen(ordner):
                 bild = ausgabepfad(manifest.parent, seite["image"]) if seite.get("image") else None
                 key = (Path(doc["pdf"]).name, doc.get("sha256"), seite["page"])
                 value = (doc.get("sha256"), {k: seite[k] for k in STATUS if k in seite}, bild)
-                if key in alt and alt[key] != value:
+                if key in alt and alt[key][:3] != value:
                     raise ValueError(f"Mehrdeutige alte Prüfstände: {doc['pdf']}, Seite {seite['page']}")
-                alt[key] = value
+                alte_flags = alt[key][3] if key in alt else set()
+                alt[key] = (*value, alte_flags | set(seite["flags"]))
     return alt
 
 
@@ -184,11 +219,20 @@ def extract(quelle, ziel, alt_ordner=None, ueberschrift=None):
             continue
         gesehen[hashwert] = source.name
         document = pdfium.PdfDocument(source)
-        texte = []
+        texte, arten = [], []
         for number in range(1, len(document) + 1):
-            textpage = document[number - 1].get_textpage()
+            page = document[number - 1]
+            textpage = page.get_textpage()
             texte.append(trennung(textpage.get_text_range().replace("\r\n", "\n").replace("\r", "\n")))
+            arten.append(inhaltsarten(page, textpage))
             textpage.close()
+            page.close()
+        # Was mindestens die Hälfte der Seiten trägt (Folienvorlage, Rahmen, Hintergrundbild), ist noch keine Grafik.
+        # Die Obergrenze 60 schützt Dokumente, die nur aus Diagrammen bestehen; kurze Dokumente haben keine Vorlage.
+        kurz = len(arten) < 4
+        pfadgrenze = 15 if kurz else max(15, min(2 * statistics.median(a[2] for a in arten), 60))
+        bildzahl = collections.Counter(b for a in arten for b in set(a[1]))
+        vorlagenbilder = set() if kurz else {b for b, n in bildzahl.items() if n >= len(arten) / 2}
         # Zeilen auf mindestens der Hälfte der Seiten sind Kopf-/Fußzeilen und taugen nicht als Titel.
         zaehler = collections.Counter(z for t in texte for z in {l.strip() for l in t.splitlines() if l.strip()})
         wiederholt = {z for z, c in zaehler.items() if len(texte) >= 4 and c >= len(texte) / 2}
@@ -213,20 +257,27 @@ def extract(quelle, ziel, alt_ordner=None, ueberschrift=None):
             thin = len(re.sub(r"\s", "", raw)) < 80
             damaged = bool(re.search(r"[�-]", raw))
             tasks = bool(re.search(r"\b(Übung\w*|Aufgabe\w*|Beispiel\w*)\b", raw, re.I))
-            flags = [label for yes, label in [(thin, "wenig Text"), (damaged, "Zeichen prüfen"), (tasks, "Aufgabe/Beispiel")] if yes]
+            versetzt, rasterbilder, pfade = arten[number - 1]
+            formel = versetzt or bool(MATHE.search(raw))
+            grafik = any(b not in vorlagenbilder for b in rasterbilder) or pfade >= pfadgrenze
+            flags = [label for yes, label in [(thin, "wenig Text"), (damaged, "Zeichen prüfen"), (formel, "Formel"),
+                                              (grafik, "Grafik"), (tasks, "Aufgabe/Beispiel")] if yes]
             if answer_start_page is not None:
                 flags.append("Endantworten-Abschnitt")
             extracted += [f"## PDF-Seite {number}", "", "```text", raw.strip(), "```", ""]
             index.append(f"- S. {number}: {preview}" + (" [" + ", ".join(flags) + "]" if flags else ""))
             image, status = None, dict(STATUS)
-            alt_hash, alt_status, alt_bild = alt.get((source.name, hashwert, number), (None, None, None))
+            alt_hash, alt_status, alt_bild, alt_flags = alt.get((source.name, hashwert, number), (None, None, None, set()))
             if alt_status is not None and alt_hash == hashwert:
                 status.update(alt_status)
                 uebernommen += 1
+                # Eine Fachprüfung am Rohtext gilt nicht für Formeln/Grafiken, auf die erst jetzt hingewiesen wird.
+                if {"Formel", "Grafik"} & set(flags) - alt_flags and not status["original_image_viewed"]:
+                    status["subject_review"] = "offen"
                 if alt_bild and alt_bild.is_file():  # bereits angesehenes Bild hat Vorrang vor neuem Rendern
                     image = f"bilder/{source.stem}-S{number:03}{alt_bild.suffix}"
                     (ziel / image).write_bytes(alt_bild.read_bytes())
-            if image is None and (thin or damaged):
+            if image is None and (thin or damaged or formel or grafik):
                 image = f"bilder/{source.stem}-S{number:03}.png"
                 page = document[number - 1]
                 page.render(scale=1.5).to_pil().save(ziel / image)
