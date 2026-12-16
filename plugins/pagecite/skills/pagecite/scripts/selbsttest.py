@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory() as tmp:
     tmp = Path(tmp)
     quelle = tmp / "quelle"
     quelle.mkdir()
-    assert lauf("extract", quelle, tmp / "leer").returncode != 0
+    assert lauf("extract", quelle, tmp / "leer" / "out").returncode != 0
     assert not (tmp / "leer").exists(), "leere Quelle erzeugt einen scheinbar gültigen Index"
     assert lauf("extract", tmp / "fehlt", tmp / "leer").returncode != 0
     pdf = quelle / "Test.pdf"

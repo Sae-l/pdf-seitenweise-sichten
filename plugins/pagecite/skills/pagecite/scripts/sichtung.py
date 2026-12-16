@@ -235,6 +235,9 @@ def alte_pruefungen(ordner):
 def extract(quelle, ziel, alt_ordner=None, ueberschrift=None):
     """Write into a sibling temp folder and publish it only after check passes (spec 5H)."""
     quelle, ziel = Path(quelle), Path(ziel)
+    sources = sorted(quelle.glob("*.pdf")) if quelle.is_dir() else []
+    if not sources:
+        sys.exit(f"Keine PDFs im Quellordner: {quelle}")
     if ziel.resolve().is_relative_to(quelle.resolve()):
         raise ValueError("Ausgabe muss außerhalb des Quellordners liegen")
     if (ziel / "Seitenindex.md").exists() or (ziel / "manifest.json").exists():
@@ -246,7 +249,7 @@ def extract(quelle, ziel, alt_ordner=None, ueberschrift=None):
     arbeit.parent.mkdir(parents=True, exist_ok=True)
     arbeit.mkdir()  # outside try: a folder that already exists is not ours to delete
     try:
-        probleme, unlesbar = _extract_in(quelle, arbeit, alt_ordner, ueberschrift)
+        probleme, unlesbar = _extract_in(quelle, sources, arbeit, alt_ordner, ueberschrift)
         if not probleme:
             if ziel.exists():
                 ziel.rmdir()
@@ -258,10 +261,7 @@ def extract(quelle, ziel, alt_ordner=None, ueberschrift=None):
         shutil.rmtree(arbeit, ignore_errors=True)
 
 
-def _extract_in(quelle, ziel, alt_ordner, ueberschrift):
-    sources = sorted(quelle.glob("*.pdf")) if quelle.is_dir() else []
-    if not sources:
-        sys.exit(f"Keine PDFs im Quellordner: {quelle}")
+def _extract_in(quelle, sources, ziel, alt_ordner, ueberschrift):
     (ziel / "md").mkdir()
     (ziel / "bilder").mkdir(exist_ok=True)
     passwort = [os.environ.get("PAGECITE_PASSWORD")]
