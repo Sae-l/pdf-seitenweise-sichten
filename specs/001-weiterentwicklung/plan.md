@@ -36,11 +36,11 @@
 | # | Was | Wie | Warum | Wann | Fertig, wenn |
 | --- | --- | --- | --- | --- | --- |
 | 0 | Spec + Plan mergen | PR `docs/plan-weiterentwicklung`; Entscheidungen in `Obsidian-Plan/40 Entscheidungen.md`; Issues A–G per `gh api` | gemeinsame Grundlage | jetzt, 0,5 h | PR gemergt, Issues verlinken spec.md |
-| 1 | **A Flags** | Tasks A1–A2 | Rang 1 im Schaden: `mc² → mc2` | Woche 1, 1 h | PR gemergt, 1.7.0 |
+| 1 | **A Flags** | Tasks A1–A2 | Rang 1 im Schaden: `mc² → mc2` | Woche 1, 1 h | PR #27 gemergt ✅; Release 1.7.0 offen |
 | 2 | **B Auswertung** | Tasks B1–B5 | Fortschritt belegen, Schwellen kalibrieren | Woche 1–2, 5 h | CI führt synthetische Auswertung mit `--schwellen` aus; DocLayNet-Bericht im Vault |
 | 3 | **H Robustheit + Sicherheit** | eigener Detailplan (TDD) nach spec §5H | Rang 2 im Schaden: Abbruch | Woche 3, 3 h | Testordner mit intakter, abgeschnittener, verschlüsselter (mit/ohne Passwort) und leerer PDF: intakte + entschlüsselte indiziert, Rest als Fehler, Exit ≠ 0, kein Restordner; 1.8.0 |
 | 4 | **C DocuLoupe + Englisch** | eigener Detailplan; Nutzer benennt Repo um | Name früh, solange keine Nutzer betroffen | Woche 4, 2–3 h | `plattformtest.py` grün; Installation über neuen Marketplace-Namen in Claude Code geprüft; 2.0.0 |
-| 5 | **D Überblick** | eigener Detailplan; `Ueberblick.md`, `get_toc()` | 3 000 Seiten → 335 062 Zeichen Index | Woche 5, 2 h | Überblick ≤ 3 000 Zeichen; Skalierungslauf innerhalb der Grenzen; 2.1.0 |
+| 5 | **D Überblick** | eigener Detailplan; `Ueberblick.md`, `get_toc()`, Kürzungsreihenfolge spec §5D | 3 000 Seiten → 335 062 Zeichen Index | Woche 5, 2 h | Worst-Case-Test (500 Dokumente, lange Namen, 40 Lesezeichen) ≤ 3 000 Zeichen; Skalierungslauf innerhalb der Grenzen; 2.1.0 |
 | 6 | **E Teiltreffer** | eigener Detailplan | weniger Suchaufrufe | Woche 5, 1,5 h | Suchaufrufe/Frage nicht schlechter, Z4 erfüllt; 2.2.0 |
 | 7 | **F OCR-Spike** | Branch `spike/ocr-paddleocr-vl`, Nutzerrechner | Scans gehören zum Ziel | Woche 6, 2 h, dann Stopp | Ergebnis im Vault; bei Erfolg Spezifikation 002 |
 | 8 | **G Endabnahme** | Z1–Z4 mit Werkzeugprotokoll; Release | Z1–Z4 bisher ungemessen | Woche 7, 2 h | Release veröffentlicht, Nachweis im Vault |
@@ -54,14 +54,15 @@
 ## Paket A: Flags fertigstellen (Branch `feat/inhaltsarten`)
 
 ### Task A1: Branch auf aktuellen Stand und Commit
-- [ ] **Step 1:** `git rebase main` (falls `main` neuer); Konflikte nur in `SHA256SUMS`/`ARCHIVE.json` durch erneutes `plugin_paket.py` → `pruefsummen.py --fix` → `plugin_paket.py` lösen.
-- [ ] **Step 2:** Alle Prüfungen aus `AGENTS.md` → jeweils OK/PASS.
-- [ ] **Step 3:** CHANGELOG-Eintrag um Version `1.7.0` ergänzen, `docs/releases/v1.7.0.md` anlegen (Muster `v1.6.1.md`), README/README.en Versionsangaben.
-- [ ] **Step 4:** Commit `feat: Flags [Formel] und [Grafik] mit Vorab-Rendern`.
+- [x] **Step 1:** `git rebase main` (falls `main` neuer); Konflikte nur in `SHA256SUMS`/`ARCHIVE.json` durch erneutes `plugin_paket.py` → `pruefsummen.py --fix` → `plugin_paket.py` lösen.
+- [x] **Step 2:** Alle Prüfungen aus `AGENTS.md` → jeweils OK/PASS.
+- [ ] **Step 3:** CHANGELOG-Eintrag um Version `1.7.0` ergänzen, `docs/releases/v1.7.0.md` anlegen (Muster `v1.6.1.md`), README/README.en Versionsangaben – eigener kleiner PR `docs/release-1.7.0`.
+- [x] **Step 4:** Commit `feat: Flags [Formel] und [Grafik] mit Vorab-Rendern`.
 
 ### Task A2: PR und Review
-- [ ] **Step 1:** Push, PR gegen `main`; Review mit `ecc:python-review` und `ecc:code-review`; Befunde beheben.
-- [ ] **Step 2:** CI grün auf Ubuntu und Windows → Merge; Release über Release-Action (`v1.7.0`), danach Download- und Byte-Vergleich laut `docs/repository-konfiguration.md`.
+- [x] **Step 1:** Push, PR #27 gegen `main`; Review mit `ecc:python-review` und `ecc:code-review`; Befunde behoben (Zeilenbedingung, 8 %-Versatz, Pfad-Obergrenze 60, Hintergrundbilder, µ/Ω, `--alt`-Rücksetzung).
+- [x] **Step 2:** CI grün auf Ubuntu und Windows → Merge (16.12.2026).
+- [ ] **Step 3:** Release über Release-Action (`v1.7.0`), danach Download- und Byte-Vergleich laut `docs/repository-konfiguration.md`.
 
 ---
 

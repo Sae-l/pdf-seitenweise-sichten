@@ -58,12 +58,12 @@ Stand: 16.12.2026 · Status: mit dem Nutzer abgestimmt (Befragung in drei Runden
 
 ## 5. Arbeitspakete
 
-### A. Inhaltsarten-Flags (Branch `feat/inhaltsarten`, fertig) – 1.7.0
-`[Formel]` (Hoch-/Tiefstellung über Schriftgröße + Grundlinie, Mathezeichen) und `[Grafik]` (Rasterbild > 2 % Seitenfläche oder Pfade ≥ max(15, 2 × Dokumentmedian)); vorab gerendert. Bekannte Fehlalarme: hochgestellte Fußnotenzeichen.
+### A. Inhaltsarten-Flags (PR #27, gemergt am 16.12.2026; Release 1.7.0 offen)
+`[Formel]`: Hoch-/Tiefstellung (kleinere Schrift direkt rechts neben dem vorigen Zeichen, Grundlinienversatz 8–60 % der Schriftgröße) oder Mathezeichen inkl. µ und Ω. `[Grafik]`: Rasterbild > 2 % der Seitenfläche oder ≥ 15 Pfade; ab 4 Seiten zählt, was auf mindestens der Hälfte der Seiten wiederkehrt, nicht, und die Pfadgrenze ist min(2 × Median, 60). Vorab gerendert. `--alt` setzt `subject_review` auf „offen“, wenn eine Seite neu markiert wird und das Original ungesehen ist. Bekannte Fehlalarme: hochgestellte Fußnotenzeichen, griechische Buchstaben in Prosa.
 
 ### B. Auswertung (`eval/`, nur Entwicklung)
 - `eval/messen.py`: Flag-Recall/-Präzision (Zählungen), Top-1/Top-3-Fundstelle, korrektes „nicht gefunden“ vs. Suchgrenze, Zeichen der Suchausgabe, Index-Zeichen je Seite; `--schwellen` → Exit 1 bei Verfehlen.
-- `eval/synthetisch.py`: Fälle mit bekannter Wahrheit (Hoch-/Tiefstellung inline, Bruch, Mathezeichen, Diagramm, Tabelle, Rasterbild, Folienvorlage, Fußnote, Fließtext, Arabisch und Deutsch/Arabisch gemischt, zweispaltig, Scan-Raster ohne Text, beschädigte/verschlüsselte/leere PDF).
+- `eval/synthetisch.py`: Fälle mit bekannter Wahrheit (Hoch-/Tiefstellung inline, Bruch, Mathezeichen, Diagramm, Tabelle, Rasterbild, Folienvorlage, Fußnote, Fließtext, Arabisch und Deutsch/Arabisch gemischt, zweispaltig, Scan-Raster ohne Text). Beschädigte, verschlüsselte und leere PDFs gehören **nicht** in diesen Satz, solange H nicht gemergt ist, weil sie `extract` heute abbrechen; ihre Tests entstehen in H (`selbsttest.py`) und werden danach in den Satz übernommen.
 - `eval/doclaynet.py`: wandelt eine lokale DocLayNet-Stichprobe (≈ 300 Seiten des Test-Splits, Einzelseiten-PDFs aus `DocLayNet_extra`) in Labels (`formel` = Formula-Box vorhanden; `grafik` = Picture- oder Table-Box) und Fragen (Text einer Section-header-Box → erwartete Seite; plus Fragen mit Wörtern, die nicht vorkommen).
 - **Schwellen (vor jedem Tuning fest):** Formel-Recall ≥ 0,95 synthetisch, auf DocLayNet berichtet und Ziel ≥ 0,80 (DocLayNet annotiert nur abgesetzte Formeln); Präzision ≥ 0,50; Grafik-Recall ≥ 0,90, Präzision ≥ 0,50; Z3 Top-1 ≥ 0,90; Z4 alle Fragen ohne Fundstelle korrekt oder als Suchgrenze gemeldet; E1 ≤ 116 Zeichen/Seite.
 - Goodhart-Schutz: Wahrheit nur aus Annotation bzw. Konstruktion; Präzision als Gegenmaß.
@@ -77,10 +77,10 @@ Stand: 16.12.2026 · Status: mit dem Nutzer abgestimmt (Befragung in drei Runden
 - Abschnitt „Security“ in der README: Bedrohungen (bösartige PDF, Prompt-Injection im Text, Pfadflucht, Ressourcenerschöpfung, Klartext entschlüsselter Inhalte), Schutz, Grenzen; Review `ecc:security-review`.
 
 ### C. Umbenennung zu DocuLoupe + Englisch – 2.0.0
-Alle Vorkommen außer `docs/releases/*` und alten CHANGELOG-Einträgen; Plugin-/Marketplace-Namen, `.github/skills/doculoupe/`, Installer, Release-ZIP-Präfix, `ARCHIVE.json`, Prüfsummen. `README.md`/`SKILL.md` englisch, `README.de.md`, Vault bleibt deutsch. Der Nutzer benennt das GitHub-Repository um (Weiterleitung der alten URL). Migrationshinweis mit neuen Installationsbefehlen.
+Alle Vorkommen außer `docs/releases/*` und alten CHANGELOG-Einträgen; Plugin-/Marketplace-Namen, `.github/skills/doculoupe/`, Installer, Release-ZIP-Präfix, `ARCHIVE.json`, Prüfsummen. README-Dateien: Inhalt von `README.en.md` wird zu `README.md` (Englisch, Einstieg); das bisherige deutsche `README.md` wird zu `README.de.md`; `README.en.md` entfällt. Die Regel in `AGENTS.md` lautet danach „`README.de.md` inhaltlich parallel zu `README.md`“. `SKILL.md` englisch, Vault bleibt deutsch. Der Nutzer benennt das GitHub-Repository um (Weiterleitung der alten URL). Migrationshinweis mit neuen Installationsbefehlen.
 
 ### D. Großbestände – 2.1.0
-`Ueberblick.md` (≤ 3 000 Zeichen bei ≤ 50 Dokumenten): je Dokument Name, Seitenzahl, Flag-Zählungen, Fehler, Link zum Indexabschnitt, Gliederung aus `get_toc()` Ebenen 1–2. `SKILL.md`: zuerst `Ueberblick.md` oder `search`. Skalierungslauf (3 000 synthetische Seiten, lokal): `extract` ≤ 60 s, RAM ≤ 500 MB, `search` ≤ 2 s.
+`Ueberblick.md` mit harter Grenze 3 000 Zeichen für jede Eingabe: Kopfzeile (Anzahl Dokumente, Seiten, Fehler, Flag-Summen) und je Dokument eine Zeile (Name, Seitenzahl, Flag-Zählungen, Fehler, Link zum Indexabschnitt), danach Gliederung aus `get_toc()`. Passt es nicht, wird in fester Reihenfolge gekürzt: erst Gliederungsebene 2, dann Ebene 1, dann Dokumentzeilen ab dem Ende; Namen über 60 Zeichen werden mit „…“ gekürzt. Am Schluss steht immer eine Zeile „N weitere Dokumente/Gliederungseinträge: siehe Seitenindex.md“. Kopfzeile und Link auf `Seitenindex.md` entfallen nie. Test im schlimmsten Fall: 500 Dokumente mit 120 Zeichen langen Namen und je 40 Lesezeichen → ≤ 3 000 Zeichen und vollständige Kopfzeile. `SKILL.md`: zuerst `Ueberblick.md` oder `search`. Skalierungslauf (3 000 synthetische Seiten, lokal): `extract` ≤ 60 s, RAM ≤ 500 MB, `search` ≤ 2 s.
 
 ### E. Teiltreffer – 2.2.0
 Bei `gesamt == 0` und ≥ 2 Suchwörtern: bis `limit` Seiten mit den meisten Wörtern, `teiltreffer: true`, `fehlende_woerter`. Messgröße: Suchaufrufe pro Frage.
