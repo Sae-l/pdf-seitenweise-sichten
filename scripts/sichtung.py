@@ -13,7 +13,7 @@ Ausgabe (gleiches Layout wie der bisherige Projekt-Helfer):
 Benötigt: pypdfium2. Originale werden nur gelesen.
 """
 from pathlib import Path
-import argparse, collections, contextlib, ctypes, hashlib, io, json, math, os, re, shutil, statistics, sys
+import argparse, collections, contextlib, ctypes, getpass, hashlib, io, json, math, os, re, shutil, statistics, sys
 from urllib.parse import quote, unquote
 
 try:
@@ -167,7 +167,7 @@ def aufgabentext(raw, seite, antwortbeginn):
     return raw, False
 
 
-def erstseitenkoepfe(sources):
+def erstseitenkoepfe(sources, oeffnen):
     """Nur wiederkehrende Zeilen im obersten Seitenband als Kopf behandeln."""
     zaehler, gesehen = collections.Counter(), set()
     for source in sources:
@@ -175,7 +175,7 @@ def erstseitenkoepfe(sources):
         if hashwert in gesehen:
             continue
         gesehen.add(hashwert)
-        doc, _ = pdf_oeffnen(source)
+        doc, _ = oeffnen(source)
         if doc is None:
             continue
         with doc:
@@ -189,14 +189,17 @@ def erstseitenkoepfe(sources):
     return {z for z, count in zaehler.items() if count >= max(2, len(gesehen) / 2)}
 
 
-def pdf_oeffnen(source):
+VERSCHLUESSELT = "verschlüsselt, kein gültiges Passwort"
+
+
+def pdf_oeffnen(source, passwort=None):
     """Return (document, None) or (None, reason) so one bad file does not stop the folder run."""
     try:
-        document = pdfium.PdfDocument(source)
+        document = pdfium.PdfDocument(source, password=passwort)
     except pdfium.PdfiumError as error:
         # PDFium also reports a file without pages as a password error; only /Encrypt proves encryption.
         if getattr(error, "err_code", None) == pdfium_c.FPDF_ERR_PASSWORD and b"/Encrypt" in Path(source).read_bytes():
-            return None, "verschlüsselt, kein gültiges Passwort"
+            return None, VERSCHLUESSELT
         return None, "beschädigt oder ohne Seiten"
     if not len(document):
         document.close()
@@ -259,8 +262,17 @@ def _extract_in(quelle, ziel, alt_ordner, ueberschrift):
         sys.exit(f"Keine PDFs im Quellordner: {quelle}")
     (ziel / "md").mkdir(parents=True)
     (ziel / "bilder").mkdir(exist_ok=True)
+    passwort = [os.environ.get("PAGECITE_PASSWORD")]
+
+    def oeffnen(source):
+        document, grund = pdf_oeffnen(source, passwort[0])
+        if grund == VERSCHLUESSELT and passwort[0] is None and sys.stdin.isatty():
+            passwort[0] = getpass.getpass("Passwort für verschlüsselte PDFs (gilt für diesen Lauf): ")  # asked once
+            document, grund = pdf_oeffnen(source, passwort[0])
+        return document, grund
+
     alt = alte_pruefungen(alt_ordner) if alt_ordner else {}
-    kopfzeilen = erstseitenkoepfe(sources)
+    kopfzeilen = erstseitenkoepfe(sources, oeffnen)
     records, gesehen, uebernommen = [], {}, 0
     index = [f"# {ueberschrift or 'Seitenindex: ' + quelle.name}", "",
              "Maschinelle Textextraktion zum Suchen. Formeln, Tabellen und Zeichnungen am Original prüfen.", ""]
@@ -271,11 +283,13 @@ def _extract_in(quelle, ziel, alt_ordner, ueberschrift):
             records.append(dict(pdf=source.name, sha256=hashwert, duplicate_of=gesehen[hashwert]))
             continue
         gesehen[hashwert] = source.name
-        document, grund = pdf_oeffnen(source)
+        document, grund = oeffnen(source)
         if grund:
             index += [f"## {source.stem}", f"nicht lesbar: {grund}", ""]
             records.append(dict(pdf=source.name, sha256=hashwert, fehler=grund))
             continue
+        if pdfium_c.FPDF_GetSecurityHandlerRevision(document.raw) != -1:
+            print(f"WARNUNG {source.name}: entschlüsselt; Klartext liegt ungeschützt im Ausgabeordner")
         texte, arten = [], []
         for number in range(1, len(document) + 1):
             page = document[number - 1]
@@ -430,7 +444,11 @@ def check(ziel, quelle=None, allow_unreadable=False):
         elif sha256(pdf) != d["sha256"]:
             print(f"VERALTET {d['pdf']}: PDF geändert, neu extrahieren"); probleme += 1
         elif "duplicate_of" not in d and "fehler" not in d:
-            with pdfium.PdfDocument(pdf) as document:
+            document, grund = pdf_oeffnen(pdf)
+            if document is None:  # the SHA-256 above already proves the file is unchanged
+                print(f"HINWEIS {d['pdf']}: Seitenzahl nicht geprüft ({grund})")
+                continue
+            with document:
                 if len(document) != d["pages"]:
                     print(f"FEHLER {d['pdf']}: PDF-Seitenzahl stimmt nicht"); probleme += 1
     if not probleme:
@@ -447,7 +465,7 @@ def render(pdf, seite, ziel, scale):
     ziel = Path(ziel)
     if ziel.resolve() == Path(pdf).resolve().parent:
         raise ValueError("Bilder außerhalb des Quellordners speichern")
-    with pdfium.PdfDocument(str(pdf)) as doc:
+    with pdfium.PdfDocument(str(pdf), password=os.environ.get("PAGECITE_PASSWORD")) as doc:
         if not 1 <= seite <= len(doc):
             raise ValueError(f"Seite {seite} außerhalb 1–{len(doc)}")
         ziel.mkdir(parents=True, exist_ok=True)

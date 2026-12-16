@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 """Selbsttest für sichtung.py: python scripts/selbsttest.py (benötigt zusätzlich reportlab)."""
-import hashlib, json, shutil, subprocess, sys, tempfile
+import hashlib, json, os, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 from reportlab.pdfgen import canvas
 from PIL import Image
 
 SKRIPT = Path(__file__).with_name("sichtung.py")
+os.environ.pop("PAGECITE_PASSWORD", None)  # a developer's own password must not change the results
 
 
-def lauf(*args):
-    return subprocess.run([sys.executable, str(SKRIPT), *map(str, args)], capture_output=True, text=True, encoding="utf-8")
+def lauf(*args, env=None):
+    # stdin closed: no test may wait for a password prompt
+    return subprocess.run([sys.executable, str(SKRIPT), *map(str, args)], capture_output=True, text=True, encoding="utf-8",
+                          stdin=subprocess.DEVNULL, env=env)
 
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -549,5 +552,36 @@ with tempfile.TemporaryDirectory() as tmp:
         finally:
             setattr(sichtung, name, original)
         assert not any((tmp / "atomic").iterdir()) and not list(tmp.glob("atomic.tmp-*")), name
+
+    # Password (decision 11): only from PAGECITE_PASSWORD or one hidden prompt per run, never as an argument.
+    locked = tmp / "locked"
+    locked.mkdir()
+    shutil.copy(quelle / "Good.pdf", locked)
+    shutil.copy(quelle / "Locked.pdf", locked)
+    c = canvas.Canvas(str(locked / "Locked2.pdf"), encrypt="secret")
+    c.drawString(72, 700, "Second locked page")
+    c.showPage(); c.save()
+    r = lauf("extract", locked, tmp / "wrong", env={**os.environ, "PAGECITE_PASSWORD": "nope"})
+    assert r.returncode != 0 and "Passwort" in json.loads((tmp / "wrong" / "manifest.json").read_text(encoding="utf-8"))[1]["fehler"]
+    r = lauf("extract", locked, tmp / "unlocked", env={**os.environ, "PAGECITE_PASSWORD": "secret"})
+    assert r.returncode == 0 and r.stdout.count("Klartext") == 2, r.stdout + r.stderr
+    r = lauf("check", tmp / "unlocked")  # no password here: the SHA-256 match is enough
+    assert r.returncode == 0 and "FEHLER" not in r.stdout, r.stdout
+    assert json.loads(lauf("search", tmp / "unlocked", "Second locked").stdout)["gesamt"] == 1
+    r = lauf("render", locked / "Locked.pdf", 1, tmp / "bilder", env={**os.environ, "PAGECITE_PASSWORD": "secret"})
+    assert r.returncode == 0, r.stderr
+    assert "--password" not in lauf("extract", "--help").stdout
+
+    stdin, getpass = sys.stdin, sichtung.getpass.getpass
+    sys.stdin = type("Tty", (), {"isatty": lambda self: True})()
+    try:
+        for answer, ok in (("secret", True), ("nope", False)):  # a wrong answer must not prompt again per file
+            prompts = []
+            sichtung.getpass.getpass = lambda prompt: prompts.append(prompt) or answer
+            with contextlib.redirect_stdout(None):
+                assert (sichtung.extract(locked, tmp / f"asked-{answer}") == 0) == ok
+            assert len(prompts) == 1, prompts
+    finally:
+        sys.stdin, sichtung.getpass.getpass = stdin, getpass
 
 print("Selbsttest bestanden")
