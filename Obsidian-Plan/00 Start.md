@@ -12,7 +12,7 @@ tags: ["pdf-sichtung", "moc"]
 # pagecite – Plan und Nachweise
 
 > [!success] Aktueller Stand: v2.0.0
-> Neuer Name PageCite (Repository, Skill und Plugin `pagecite`). Gezielte Suche, einzelne Seiten lesen, Originalbilder prüfen und Arbeitsfassungen mit Quellenbezug wiederverwenden; Seiten mit Formeln und Grafiken werden markiert und vorab gerendert. [Release](https://github.com/Sae-l/pagecite/releases/tag/v2.0.0) · [Plugin](../README.md#mit-deinem-agenten-nutzen) · [Installation](../docs/installation.md) · [Messung und offene Grenzen](../docs/umsetzung-pdf-werkzeug-2026-10-24.md).
+> Neuer Name PageCite (Repository, Skill und Plugin `pagecite`). Gezielte Suche, einzelne Seiten lesen, Originalbilder prüfen und Arbeitsfassungen mit Quellenbezug wiederverwenden; Seiten mit Formeln und Grafiken werden markiert und vorab gerendert. [Release](https://github.com/Sae-l/pagecite/releases/tag/v2.0.0) · [Plugin](../README.de.md#mit-deinem-agenten-nutzen) · [Installation](../docs/installation.md) · [Messung und offene Grenzen](../docs/umsetzung-pdf-werkzeug-2026-10-24.md).
 
 **Zweck:** ein projektunabhängiger Skill, der PDF-Referenzen beliebiger Projekte einmal lokal in Rohtext, Seitenbilder und einen Index zerlegt, damit die KI pro Frage nur die passenden Stellen lädt. Details: [[10 Ziel und Erfolgskriterien]].
 
