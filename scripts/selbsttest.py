@@ -500,4 +500,40 @@ with tempfile.TemporaryDirectory() as tmp:
         assert quellverweis(Path("D:/Kurs/Test.pdf"), Path("C:/Sichtung/md")) == "D:/Kurs/Test.pdf"
         assert (Path("C:/Sichtung/md") / "D:/Kurs/Test.pdf").resolve() == Path("D:/Kurs/Test.pdf").resolve()
 
+# Robustness (spec 5H, decision 10): one unreadable PDF must not stop the folder run.
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = Path(tmp)
+    quelle = tmp / "mixed"
+    quelle.mkdir()
+    c = canvas.Canvas(str(quelle / "Good.pdf"))
+    c.drawString(72, 700, "Readable page with enough body text for the index.")
+    c.showPage(); c.save()
+    good = (quelle / "Good.pdf").read_bytes()
+    (quelle / "Truncated.pdf").write_bytes(good[:len(good) // 2])
+    c = canvas.Canvas(str(quelle / "Locked.pdf"), encrypt="secret")
+    c.drawString(72, 700, "Locked page")
+    c.showPage(); c.save()
+    import pypdfium2
+    with pypdfium2.PdfDocument.new() as leer:  # PDFium itself reports this saved 0-page file as a password error
+        leer.save(quelle / "NoPages.pdf")
+
+    r = lauf("extract", quelle, tmp / "out")
+    assert r.returncode != 0, "unreadable PDFs must give a non-zero exit"
+    assert "Traceback" not in r.stderr, r.stderr
+    manifest = {d["pdf"]: d for d in json.loads((tmp / "out" / "manifest.json").read_text(encoding="utf-8"))}
+    assert manifest["Good.pdf"]["pages"] == 1 and "fehler" not in manifest["Good.pdf"]
+    assert (tmp / "out" / "md" / "Good.md").is_file()
+    for name in ("Truncated.pdf", "Locked.pdf", "NoPages.pdf"):
+        assert manifest[name]["fehler"] and manifest[name]["sha256"] == hashlib.sha256((quelle / name).read_bytes()).hexdigest()
+    assert "Passwort" in manifest["Locked.pdf"]["fehler"]
+    assert "Passwort" not in manifest["NoPages.pdf"]["fehler"], "PDFium reports 0 pages as a password error"
+    index = (tmp / "out" / "Seitenindex.md").read_text(encoding="utf-8")
+    assert index.count("nicht lesbar: ") == 3, index
+    r = lauf("check", tmp / "out")
+    assert r.returncode != 0 and r.stdout.count("WARNUNG") == 3 and "FEHLER" not in r.stdout, r.stdout
+    r = lauf("search", tmp / "out", "Readable")
+    assert r.returncode == 0 and json.loads(r.stdout)["gesamt"] == 1, r.stdout + r.stderr
+    r = lauf("read", tmp / "out", "Locked.pdf", 1)
+    assert r.returncode != 0 and "Traceback" not in r.stderr and "nicht lesbar" in r.stderr, r.stderr
+
 print("Selbsttest bestanden")
