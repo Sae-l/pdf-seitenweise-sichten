@@ -61,7 +61,7 @@ Each hit names the file and the PDF page. Read that page:
 python scripts/sichtung.py read "../Material_Sichtung" "Mechanics.pdf" 7
 ```
 
-The original PDFs are never modified. Only PDFs directly inside the given folder are processed; subfolders are not included automatically. On Windows, PDFs and output may be on different drives. Installation, ZIP use and updates: [docs/installation.md](docs/installation.md) (German).
+The original PDFs are never modified. Only PDFs directly inside the given folder are processed; subfolders are not included automatically. On Windows, PDFs and output may be on different drives. Installation, ZIP use and updates: [docs/installation.md](docs/installation.md).
 
 ## Use it with your agent
 
