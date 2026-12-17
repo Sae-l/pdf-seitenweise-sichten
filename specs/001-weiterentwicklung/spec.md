@@ -1,5 +1,7 @@
 # Spezifikation 001: PageCite – vertrauenswürdige PDF-Sichtung für große Projekte
 
+> Historical planning notes, German, not maintained. Current documentation: README.md and SKILL.md in the repository root.
+
 Stand: 16.12.2026 · Status: mit dem Nutzer abgestimmt (Befragung in drei Runden) · Spec-Kit-Schema (`spec.md` → `plan.md` → Issues)
 
 ## 1. Absicht

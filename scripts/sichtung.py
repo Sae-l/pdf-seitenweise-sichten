@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""PDF-Text lokal speichern; im Chat genügt der knappe Seitenindex.
+"""Store PDF text locally; the chat only needs the short page index.
 
-  sichtung.py extract <pdf-ordner> <neuer-ausgabeordner> [--alt <alter-sichtungsordner>] [--titel "<Überschrift>"]
-  sichtung.py check   <ausgabeordner>
-  sichtung.py render  <pdf-datei> <seite> <ausgabeordner> [--scale 2]
-  sichtung.py search <sichtungsordner> <suchtext> [--limit 5] [--offset 0]
-  sichtung.py read   <sichtungsordner> <pdf-name> <seite> [--arbeitsfassung]
-  sichtung.py save   <sichtungsordner> <pdf-name> <seite> <arbeitsdatei> [--status offen]
+  sichtung.py extract <pdf-folder> <new-output-folder> [--alt <previous-review-folder>] [--titel "<heading>"]
+  sichtung.py check   <output-folder>
+  sichtung.py render  <pdf-file> <page> <output-folder> [--scale 2]
+  sichtung.py search <review-folder> <search-text> [--limit 5] [--offset 0]
+  sichtung.py read   <review-folder> <pdf-name> <page> [--arbeitsfassung]
+  sichtung.py save   <review-folder> <pdf-name> <page> <work-file> [--status offen]
 
-Ausgabe (gleiches Layout wie der bisherige Projekt-Helfer):
-  Seitenindex.md, manifest.json, md/<pdf>.md mit "## PDF-Seite N", bilder/<pdf>-S###.png
-Benötigt: pypdfium2. Originale werden nur gelesen.
+Output (same layout as the earlier project helper):
+  Seitenindex.md, manifest.json, md/<pdf>.md with "## PDF-Seite N", bilder/<pdf>-S###.png
+Requires: pypdfium2. Originals are only read.
 """
 from pathlib import Path
 import argparse, collections, contextlib, ctypes, getpass, hashlib, io, json, math, os, re, shutil, statistics, sys
@@ -21,29 +21,29 @@ try:
     import pypdfium2.raw as pdfium_c
     from PIL import Image
 except ImportError:
-    sys.exit("PDF-Abhängigkeit fehlt: pypdfium2 und Pillow aus scripts/requirements.txt bereitstellen")
+    sys.exit("PDF dependency missing: install pypdfium2 and Pillow from scripts/requirements.txt")
 
 STATUS = dict(text_read=False, original_image_viewed=False, subject_review="offen")
-SEITENZAHL = re.compile(r"^(Seite \d+( von \d+)?|\d+( / \d+)?|©.*)$")
-ANTWORTEN = re.compile(r"(?im)^[ \t]*(?:Endantworten|Lösungen|Loesungen|Musterlösungen|Answers|Solutions)[ \t]*(?::|$)")
+PAGE_NUMBER = re.compile(r"^(Seite \d+( von \d+)?|\d+( / \d+)?|©.*)$")
+ANSWERS = re.compile(r"(?im)^[ \t]*(?:Endantworten|Lösungen|Loesungen|Musterlösungen|Answers|Solutions)[ \t]*(?::|$)")
 
 
-def trennung(text):
-    # pdfium meldet Zeilenend-Trennstriche als U+FFFE; vor Großbuchstabe ist es ein echter Bindestrich (Commit-Nachricht),
-    # sonst Silbentrennung (Code-zeile). shortcut: Kleinschreibung nach echtem Bindestrich („E-mail“) verliert den Strich,
-    # bei Bedarf auf Glyphenabstände umstellen.
+def dehyphenate(text):
+    # pdfium reports end-of-line hyphens as U+FFFE; before a capital letter it is a real hyphen (Commit-Nachricht),
+    # otherwise hyphenation (Code-zeile). shortcut: a lower-case letter after a real hyphen ("E-mail") loses the hyphen,
+    # switch to glyph spacing if needed.
     return re.sub("\ufffe(?=[A-ZÄÖÜ])", "-", text).replace("\ufffe", "")
 
 
-def quellverweis(source, md_ordner):
-    # Unter Windows gibt es keinen relativen Pfad zwischen Laufwerken (PDFs auf D:, Ausgabe auf C:); check liest beides.
+def source_link(source, md_folder):
+    # Windows has no relative path between drives (PDFs on D:, output on C:); check reads both.
     try:
-        return Path(os.path.relpath(source, md_ordner)).as_posix()
+        return Path(os.path.relpath(source, md_folder)).as_posix()
     except ValueError:
         return Path(source).resolve().as_posix()
 
 
-MATHE = re.compile("[∫∑∏√∂∇∆±×÷≤≥≈≠≡∞→⇒⇔∈∉⊂⊆∀∃α-ωΓΔΘΛΞΠΣΦΨΩµΩ]")  # mit Mikro- und Ohmzeichen
+MATH_CHARS = re.compile("[∫∑∏√∂∇∆±×÷≤≥≈≠≡∞→⇒⇔∈∉⊂⊆∀∃α-ωΓΔΘΛΞΠΣΦΨΩµΩ]")  # including micro and ohm signs
 
 
 ARROW_BULLET = re.compile(r"(?m)^[ \t]*[→⇒][ \t]")  # an arrow at the start of a line is a bullet, not math
@@ -58,150 +58,150 @@ def damaged_text(raw):
     return bool(re.search(r"[�-]", raw)) or len(CONTROL.findall(raw)) > .05 * max(visible, 1)
 
 
-def inhaltsarten(page, textpage):
-    """(Hoch-/Tiefstellung, Lagen großer Rasterbilder, Anzahl Vektorpfade) einer Seite.
+def content_kinds(page, textpage):
+    """(Super-/subscript, positions of large raster images, number of vector paths) of a page.
 
-    Hoch-/Tiefstellungen gehen im Rohtext lautlos verloren (mc² → mc2, xᵢ → xi): kleinere Schrift
-    direkt rechts neben dem vorigen Zeichen, Grundlinie leicht versetzt (nicht: nächste Zeile, Untertitel)."""
-    versetzt, vorher, tp = False, None, textpage.raw  # vorher: (Index, Schriftgröße) des letzten sichtbaren Zeichens
+    Super- and subscripts are lost silently in the raw text (mc² → mc2, xᵢ → xi): a smaller font
+    directly right of the previous character, baseline slightly shifted (not: next line, subtitle)."""
+    shifted, previous, tp = False, None, textpage.raw  # previous: (index, font size) of the last visible character
     x0, y0, x1, y1 = (ctypes.c_double() for _ in range(4))
     matrix = pdfium_c.FS_MATRIX()
     for i in range(textpage.count_chars()):
-        if not chr(pdfium_c.FPDFText_GetUnicode(tp, i)).isalnum():  # Leerraum, Aufzählungspunkte, Fußnotensterne
+        if not chr(pdfium_c.FPDFText_GetUnicode(tp, i)).isalnum():  # whitespace, bullets, footnote asterisks
             continue
         # Effective size: many generators set 1 Tf and scale through the text matrix (pdfium then reports 1.0).
         pdfium_c.FPDFText_GetMatrix(tp, i, matrix)
-        groesse = pdfium_c.FPDFText_GetFontSize(tp, i) * (math.hypot(matrix.c, matrix.d) or 1)
-        if vorher and abs(groesse - vorher[1]) > .1 * max(groesse, vorher[1]):
-            pdfium_c.FPDFText_GetCharOrigin(tp, vorher[0], x0, y0)
+        size = pdfium_c.FPDFText_GetFontSize(tp, i) * (math.hypot(matrix.c, matrix.d) or 1)
+        if previous and abs(size - previous[1]) > .1 * max(size, previous[1]):
+            pdfium_c.FPDFText_GetCharOrigin(tp, previous[0], x0, y0)
             pdfium_c.FPDFText_GetCharOrigin(tp, i, x1, y1)
-            gross = max(groesse, vorher[1])
-            if 0 <= x1.value - x0.value < 2 * gross and .08 * gross < abs(y1.value - y0.value) < .6 * gross:
-                versetzt = True
+            larger = max(size, previous[1])
+            if 0 <= x1.value - x0.value < 2 * larger and .08 * larger < abs(y1.value - y0.value) < .6 * larger:
+                shifted = True
                 break
-        vorher = (i, groesse)
-    flaeche, bilder, pfade = page.get_width() * page.get_height(), [], 0
+        previous = (i, size)
+    area, images, path_count = page.get_width() * page.get_height(), [], 0
     for obj in page.get_objects(filter=(pdfium_c.FPDF_PAGEOBJ_IMAGE, pdfium_c.FPDF_PAGEOBJ_PATH)):
         if obj.type == pdfium_c.FPDF_PAGEOBJ_PATH:
-            pfade += 1
+            path_count += 1
             continue
         box, form = obj.get_bounds(), obj.container
         while form is not None:  # bounds inside a Form XObject are in form space
             box, form = form.get_matrix().on_rect(*box), form.container
-        links, unten, rechts, oben = box
-        if (rechts - links) * (oben - unten) > .02 * flaeche:  # Logos und Icons zählen nicht
-            bilder.append((round(links), round(unten), round(rechts), round(oben)))
-    return versetzt, bilder, pfade
+        left, bottom, right, top = box
+        if (right - left) * (top - bottom) > .02 * area:  # logos and icons do not count
+            images.append((round(left), round(bottom), round(right), round(top)))
+    return shifted, images, path_count
 
 
-INHALT = re.compile(r"(?im)^[ \t]*(?:Inhaltsverzeichnis|Inhalt|Contents|Table of Contents)[ \t]*:?[ \t]*$")
+CONTENTS = re.compile(r"(?im)^[ \t]*(?:Inhaltsverzeichnis|Inhalt|Contents|Table of Contents)[ \t]*:?[ \t]*$")
 
 
-def antwortmarker(raw):
-    """Lösungsbeginn; ein Kapiteleintrag im Inhaltsverzeichnis ist keiner."""
-    return None if INHALT.search(raw) else ANTWORTEN.search(raw)
+def answer_marker(raw):
+    """Start of the solutions; a chapter entry in the table of contents is not one."""
+    return None if CONTENTS.search(raw) else ANSWERS.search(raw)
 
 
-def ausgabepfad(ordner, name):
-    """Manifestpfade dürfen auch über Verknüpfungen nicht aus der Ausgabe führen."""
-    root = Path(ordner).resolve()
+def output_path(folder, name):
+    """Manifest paths must not lead out of the output folder, not even through links."""
+    root = Path(folder).resolve()
     path = root / name
     if Path(name).is_absolute() or not path.resolve().is_relative_to(root) or path.resolve() == root:
-        raise ValueError(f"Ungültiger Ausgabepfad: {name}")
+        raise ValueError(f"Invalid output path: {name}")
     return path
 
 
-def manifest_laden(ordner):
-    daten = json.loads((Path(ordner) / "manifest.json").read_text(encoding="utf-8"))
-    if not isinstance(daten, list) or not daten:
-        raise ValueError("Manifest enthält keine PDF-Liste")
-    namen = set()
-    for doc in daten:
+def load_manifest(folder):
+    data = json.loads((Path(folder) / "manifest.json").read_text(encoding="utf-8"))
+    if not isinstance(data, list) or not data:
+        raise ValueError("Manifest contains no PDF list")
+    names = set()
+    for doc in data:
         name = doc["pdf"]
-        if not isinstance(name, str) or "/" in name or "\\" in name or Path(name).suffix.lower() != ".pdf" or name in namen:
-            raise ValueError("Ungültiger oder doppelter PDF-Name im Manifest")
-        namen.add(name)
+        if not isinstance(name, str) or "/" in name or "\\" in name or Path(name).suffix.lower() != ".pdf" or name in names:
+            raise ValueError("Invalid or duplicate PDF name in the manifest")
+        names.add(name)
         if "fehler" in doc and (not isinstance(doc["fehler"], str) or not doc["fehler"]):
-            raise ValueError(f"Ungültiger Fehlereintrag: {name}")
+            raise ValueError(f"Invalid error entry: {name}")
         if "duplicate_of" in doc or "fehler" in doc:
             continue
         if type(doc["pages"]) is not int or doc["pages"] < 1:
-            raise ValueError(f"Ungültige Seitenzahl: {name}")
+            raise ValueError(f"Invalid page count: {name}")
         if (not isinstance(doc["page_index"], list) or any(type(p["page"]) is not int for p in doc["page_index"])
                 or [p["page"] for p in doc["page_index"]] != list(range(1, doc["pages"] + 1))):
-            raise ValueError(f"Manifest-Seitenfolge stimmt nicht: {name}")
+            raise ValueError(f"Manifest page order does not match: {name}")
         answer = doc.get("answer_start_page")
         if answer is not None and (type(answer) is not int or not 1 <= answer <= doc["pages"]):
-            raise ValueError(f"Ungültiger Endantwortenbeginn: {name}")
-        ausgabepfad(ordner, doc["markdown"])
+            raise ValueError(f"Invalid start of final answers: {name}")
+        output_path(folder, doc["markdown"])
         for page in doc["page_index"]:
             if not isinstance(page["flags"], list) or not all(isinstance(f, str) for f in page["flags"]):
-                raise ValueError(f"Ungültige Seitenflags: {name}")
+                raise ValueError(f"Invalid page flags: {name}")
             for field in ("text_read", "original_image_viewed"):
                 if type(page[field]) is not bool:
-                    raise ValueError(f"Ungültiger Prüfstatus: {name}")
+                    raise ValueError(f"Invalid review status: {name}")
             if not isinstance(page["subject_review"], str):
-                raise ValueError(f"Ungültige Fachprüfung: {name}")
+                raise ValueError(f"Invalid subject review: {name}")
             if page.get("image"):
-                ausgabepfad(ordner, page["image"])
-    for doc in daten:
+                output_path(folder, page["image"])
+    for doc in data:
         if "duplicate_of" in doc:
-            original = next((d for d in daten if d["pdf"] == doc["duplicate_of"] and "duplicate_of" not in d), None)
+            original = next((d for d in data if d["pdf"] == doc["duplicate_of"] and "duplicate_of" not in d), None)
             if original is None or (doc.get("sha256") and original.get("sha256") and doc["sha256"] != original["sha256"]):
-                raise ValueError(f"Ungültiger Duplikatverweis: {doc['pdf']}")
-    return daten
+                raise ValueError(f"Invalid duplicate reference: {doc['pdf']}")
+    return data
 
 
-def seitenabschnitte(text):
-    teile = re.split(r"(?m)^## PDF-Seite (\d+)\n", text)
-    return [(int(teile[i]), teile[i + 1].strip().removeprefix("```text\n").removesuffix("```").rstrip())
-            for i in range(1, len(teile), 2)]
+def page_sections(text):
+    parts = re.split(r"(?m)^## PDF-Seite (\d+)\n", text)
+    return [(int(parts[i]), parts[i + 1].strip().removeprefix("```text\n").removesuffix("```").rstrip())
+            for i in range(1, len(parts), 2)]
 
 
-def aufgabentext(raw, seite, antwortbeginn):
-    marker = antwortmarker(raw)
+def task_text(raw, page_no, answer_start):
+    marker = answer_marker(raw)
     if marker:
         return raw[:marker.start()].rstrip(), True
-    if antwortbeginn is not None and seite >= antwortbeginn:
+    if answer_start is not None and page_no >= answer_start:
         return "", True
     return raw, False
 
 
-def erstseitenkoepfe(sources, oeffnen):
-    """Nur wiederkehrende Zeilen im obersten Seitenband als Kopf behandeln."""
-    zaehler, gesehen = collections.Counter(), set()
+def first_page_headers(sources, open_source):
+    """Treat only recurring lines in the top band of the first page as headers."""
+    counter, seen = collections.Counter(), set()
     for source in sources:
-        hashwert = sha256(source)
-        if hashwert in gesehen:
+        digest = sha256(source)
+        if digest in seen:
             continue
-        gesehen.add(hashwert)
-        doc, _ = oeffnen(source)
+        seen.add(digest)
+        doc, _ = open_source(source)
         if doc is None:
             continue
         with doc:
             page = doc[0]
             textpage = page.get_textpage()
             text = textpage.get_text_bounded(0, page.get_height() * .8, page.get_width(), page.get_height())
-            zaehler.update({z.strip() for z in text.splitlines() if z.strip()
+            counter.update({z.strip() for z in text.splitlines() if z.strip()
                             and not re.search(r"\b(Aufgabe|Beispiel|Kapitel|Chapter|Exercise)\b", z, re.I)})
             textpage.close()
             page.close()
-    return {z for z, count in zaehler.items() if count >= max(2, len(gesehen) / 2)}
+    return {z for z, count in counter.items() if count >= max(2, len(seen) / 2)}
 
 
-VERSCHLUESSELT = "verschlüsselt, kein gültiges Passwort"
+ENCRYPTED = "verschlüsselt, kein gültiges Passwort"
 
 
-def pdf_oeffnen(source, passwort=None):
+def open_pdf(source, password=None):
     """Return (document, None) or (None, reason) so one bad file does not stop the folder run."""
     try:
         # shortcut: pypdfium2 leaves a 0-page file open after this error (one handle until the process ends);
         # load from a file object closed here if a long-running process ever calls this.
-        document = pdfium.PdfDocument(source, password=passwort)
+        document = pdfium.PdfDocument(source, password=password)
     except pdfium.PdfiumError as error:
         # PDFium also reports a file without pages as a password error; only /Encrypt proves encryption.
         if getattr(error, "err_code", None) == pdfium_c.FPDF_ERR_PASSWORD and b"/Encrypt" in Path(source).read_bytes():
-            return None, VERSCHLUESSELT
+            return None, ENCRYPTED
         return None, "beschädigt oder ohne Seiten"
     if not len(document):
         document.close()
@@ -217,407 +217,407 @@ def sha256(path):
     return h.hexdigest()
 
 
-def alte_pruefungen(ordner):
-    """Prüfstatus aus früheren manifest.json-Dateien, Schlüssel (PDF-Name, Seite)."""
-    alt = {}
-    for manifest in Path(ordner).rglob("manifest.json"):
-        daten = manifest_laden(manifest.parent)
-        for doc in daten if isinstance(daten, list) else []:
-            for seite in doc.get("page_index", []):
-                bild = ausgabepfad(manifest.parent, seite["image"]) if seite.get("image") else None
-                key = (Path(doc["pdf"]).name, doc.get("sha256"), seite["page"])
-                value = (doc.get("sha256"), {k: seite[k] for k in STATUS if k in seite}, bild)
-                if key in alt and alt[key][:3] != value:
-                    raise ValueError(f"Mehrdeutige alte Prüfstände: {doc['pdf']}, Seite {seite['page']}")
-                alte_flags = alt[key][3] if key in alt else set()
-                alt[key] = (*value, alte_flags | set(seite["flags"]))
-    return alt
+def old_reviews(folder):
+    """Review status from earlier manifest.json files, keyed by (PDF name, SHA-256, page)."""
+    old = {}
+    for manifest in Path(folder).rglob("manifest.json"):
+        data = load_manifest(manifest.parent)
+        for doc in data if isinstance(data, list) else []:
+            for entry in doc.get("page_index", []):
+                image = output_path(manifest.parent, entry["image"]) if entry.get("image") else None
+                key = (Path(doc["pdf"]).name, doc.get("sha256"), entry["page"])
+                value = (doc.get("sha256"), {k: entry[k] for k in STATUS if k in entry}, image)
+                if key in old and old[key][:3] != value:
+                    raise ValueError(f"Ambiguous old review records: {doc['pdf']}, page {entry['page']}")
+                old_flags = old[key][3] if key in old else set()
+                old[key] = (*value, old_flags | set(entry["flags"]))
+    return old
 
 
-def extract(quelle, ziel, alt_ordner=None, ueberschrift=None):
+def extract(source_dir, out_dir, old_dir=None, heading=None):
     """Write into a sibling temp folder and publish it only after check passes (spec 5H)."""
-    quelle, ziel = Path(quelle), Path(ziel)
-    sources = sorted(quelle.glob("*.pdf")) if quelle.is_dir() else []
+    source_dir, out_dir = Path(source_dir), Path(out_dir)
+    sources = sorted(source_dir.glob("*.pdf")) if source_dir.is_dir() else []
     if not sources:
-        sys.exit(f"Keine PDFs im Quellordner: {quelle}")
-    if ziel.resolve().is_relative_to(quelle.resolve()):
-        raise ValueError("Ausgabe muss außerhalb des Quellordners liegen")
-    if (ziel / "Seitenindex.md").exists() or (ziel / "manifest.json").exists():
-        sys.exit(f"Index oder Manifest in {ziel} existiert bereits. Neuen Ausgabeordner wählen und erst nach Vergleich übernehmen.")
-    if ziel.exists() and any(ziel.iterdir()):
-        raise FileExistsError("Ausgabeordner muss neu oder leer sein")
+        sys.exit(f"No PDFs in the source folder: {source_dir}")
+    if out_dir.resolve().is_relative_to(source_dir.resolve()):
+        raise ValueError("Output must be outside the source folder")
+    if (out_dir / "Seitenindex.md").exists() or (out_dir / "manifest.json").exists():
+        sys.exit(f"Index or manifest already exists in {out_dir}. Choose a new output folder and adopt it only after comparing.")
+    if out_dir.exists() and any(out_dir.iterdir()):
+        raise FileExistsError("Output folder must be new or empty")
     # A sibling keeps the relative source links in md/ identical after the rename.
-    arbeit = ziel.resolve().with_name(f"{ziel.resolve().name}.tmp-{os.getpid()}")
-    arbeit.parent.mkdir(parents=True, exist_ok=True)
-    arbeit.mkdir()  # outside try: a folder that already exists is not ours to delete
+    work_dir = out_dir.resolve().with_name(f"{out_dir.resolve().name}.tmp-{os.getpid()}")
+    work_dir.parent.mkdir(parents=True, exist_ok=True)
+    work_dir.mkdir()  # outside try: a folder that already exists is not ours to delete
     try:
-        probleme, unlesbar = _extract_in(quelle, sources, arbeit, alt_ordner, ueberschrift)
-        if not probleme:
-            if ziel.exists():
-                ziel.rmdir()
-            arbeit.rename(ziel)
+        problems, unreadable = _extract_in(source_dir, sources, work_dir, old_dir, heading)
+        if not problems:
+            if out_dir.exists():
+                out_dir.rmdir()
+            work_dir.rename(out_dir)
         else:
-            print(f"Ausgabe nicht übernommen; {ziel} bleibt unverändert.")
-        return probleme or unlesbar
+            print(f"Output not published; {out_dir} stays unchanged.")
+        return problems or unreadable
     finally:
-        shutil.rmtree(arbeit, ignore_errors=True)
+        shutil.rmtree(work_dir, ignore_errors=True)
 
 
-def _extract_in(quelle, sources, ziel, alt_ordner, ueberschrift):
-    (ziel / "md").mkdir()
-    (ziel / "bilder").mkdir(exist_ok=True)
-    passwort = [os.environ.get("PAGECITE_PASSWORD")]
+def _extract_in(source_dir, sources, out_dir, old_dir, heading):
+    (out_dir / "md").mkdir()
+    (out_dir / "bilder").mkdir(exist_ok=True)
+    password = [os.environ.get("PAGECITE_PASSWORD")]
 
-    def oeffnen(source):
-        document, grund = pdf_oeffnen(source, passwort[0])
+    def open_source(source):
+        document, reason = open_pdf(source, password[0])
         # Windows reports NUL (stdin=DEVNULL) as a TTY; requiring stderr too keeps agents and CI from hanging.
-        if grund == VERSCHLUESSELT and passwort[0] is None and sys.stdin.isatty() and sys.stderr.isatty():
-            passwort[0] = getpass.getpass("Passwort für verschlüsselte PDFs (gilt für diesen Lauf): ")  # asked once
-            document, grund = pdf_oeffnen(source, passwort[0])
-        return document, grund
+        if reason == ENCRYPTED and password[0] is None and sys.stdin.isatty() and sys.stderr.isatty():
+            password[0] = getpass.getpass("Password for encrypted PDFs (valid for this run): ")  # asked once
+            document, reason = open_pdf(source, password[0])
+        return document, reason
 
-    alt = alte_pruefungen(alt_ordner) if alt_ordner else {}
-    kopfzeilen = erstseitenkoepfe(sources, oeffnen)
-    records, gesehen, uebernommen = [], {}, 0
-    index = [f"# {ueberschrift or 'Seitenindex: ' + quelle.name}", "",
+    old = old_reviews(old_dir) if old_dir else {}
+    headers = first_page_headers(sources, open_source)
+    records, seen, carried_over = [], {}, 0
+    index = [f"# {heading or 'Seitenindex: ' + source_dir.name}", "",
              "Maschinelle Textextraktion zum Suchen. Formeln, Tabellen und Zeichnungen am Original prüfen.", ""]
     for source in sources:
-        hashwert = sha256(source)
-        if hashwert in gesehen:
-            index += [f"## {source.stem}", f"Byte-identisch mit {gesehen[hashwert]}; nicht erneut indiziert.", ""]
-            records.append(dict(pdf=source.name, sha256=hashwert, duplicate_of=gesehen[hashwert]))
+        digest = sha256(source)
+        if digest in seen:
+            index += [f"## {source.stem}", f"Byte-identisch mit {seen[digest]}; nicht erneut indiziert.", ""]
+            records.append(dict(pdf=source.name, sha256=digest, duplicate_of=seen[digest]))
             continue
-        gesehen[hashwert] = source.name
-        document, grund = oeffnen(source)
-        if grund:
-            index += [f"## {source.stem}", f"nicht lesbar: {grund}", ""]
-            records.append(dict(pdf=source.name, sha256=hashwert, fehler=grund))
+        seen[digest] = source.name
+        document, reason = open_source(source)
+        if reason:
+            index += [f"## {source.stem}", f"nicht lesbar: {reason}", ""]
+            records.append(dict(pdf=source.name, sha256=digest, fehler=reason))
             continue
         if pdfium_c.FPDF_GetSecurityHandlerRevision(document.raw) != -1:
-            print(f"WARNUNG {source.name}: entschlüsselt; Klartext liegt ungeschützt im Ausgabeordner")
-        texte, arten = [], []
+            print(f"WARNING {source.name}: decrypted; plaintext is stored unprotected in the output folder")
+        texts, kinds = [], []
         for number in range(1, len(document) + 1):
             page = document[number - 1]
             textpage = page.get_textpage()
-            texte.append(trennung(textpage.get_text_range().replace("\r\n", "\n").replace("\r", "\n")))
-            arten.append(inhaltsarten(page, textpage))
+            texts.append(dehyphenate(textpage.get_text_range().replace("\r\n", "\n").replace("\r", "\n")))
+            kinds.append(content_kinds(page, textpage))
             textpage.close()
             page.close()
-        # Was mindestens die Hälfte der Seiten trägt (Folienvorlage, Rahmen, Hintergrundbild), ist noch keine Grafik.
-        # Die Obergrenze 60 schützt Dokumente, die nur aus Diagrammen bestehen; kurze Dokumente haben keine Vorlage.
-        kurz = len(arten) < 4
-        pfadgrenze = 15 if kurz else max(15, min(2 * statistics.median(a[2] for a in arten), 60))
-        bildzahl = collections.Counter(b for a in arten for b in set(a[1]))
-        vorlagenbilder = set() if kurz else {b for b, n in bildzahl.items() if n >= len(arten) / 2}
-        # Zeilen auf mindestens der Hälfte der Seiten sind Kopf-/Fußzeilen und taugen nicht als Titel.
-        zaehler = collections.Counter(z for t in texte for z in {l.strip() for l in t.splitlines() if l.strip()})
-        wiederholt = {z for z, c in zaehler.items() if len(texte) >= 4 and c >= len(texte) / 2}
-        relative_source = quellverweis(source, ziel / "md")
+        # What at least half of the pages carry (slide template, frame, background image) is not yet a graphic.
+        # The upper limit 60 protects documents made only of diagrams; short documents have no template.
+        short = len(kinds) < 4
+        path_limit = 15 if short else max(15, min(2 * statistics.median(a[2] for a in kinds), 60))
+        image_count = collections.Counter(b for a in kinds for b in set(a[1]))
+        template_images = set() if short else {b for b, n in image_count.items() if n >= len(kinds) / 2}
+        # Lines on at least half of the pages are headers/footers and are no use as titles.
+        counter = collections.Counter(z for t in texts for z in {l.strip() for l in t.splitlines() if l.strip()})
+        repeated = {z for z, c in counter.items() if len(texts) >= 4 and c >= len(texts) / 2}
+        relative_source = source_link(source, out_dir / "md")
         extracted = [f"# {source.stem}", "", f"Quelle: {relative_source}",
                      "Die Seitenzahlen unten sind PDF-Seiten, keine behaupteten Foliennummern.", ""]
         index += [f"## {source.stem} ({len(document)} PDF-Seiten)",
                   f"[Markdown]({quote('md/' + source.stem + '.md', safe='/')})", ""]
         pages, answer_start_page = [], None
-        for number, raw in enumerate(texte, 1):
-            marker = antwortmarker(raw)
+        for number, raw in enumerate(texts, 1):
+            marker = answer_marker(raw)
             if marker and answer_start_page is None:
                 answer_start_page = number
-            sicherer_text, _ = aufgabentext(raw, number, answer_start_page)
-            lines = [l.strip() for l in sicherer_text.splitlines() if l.strip()]
-            meaningful = [l for l in lines if l not in wiederholt and not SEITENZAHL.match(l)
-                          and not (number == 1 and l in kopfzeilen)]
+            safe_text, _ = task_text(raw, number, answer_start_page)
+            lines = [l.strip() for l in safe_text.splitlines() if l.strip()]
+            meaningful = [l for l in lines if l not in repeated and not PAGE_NUMBER.match(l)
+                          and not (number == 1 and l in headers)]
             headings = [l for l in meaningful if re.search(r"[A-Za-zÄÖÜäöüß]{4}", l)]
             preview = " / ".join(headings[:2] or meaningful[:3])[:100].replace("|", "/")
-            if not sicherer_text and answer_start_page is not None:
+            if not safe_text and answer_start_page is not None:
                 preview = "Endantworten (ausgeblendet)"
             thin = len(re.sub(r"\s", "", raw)) < 80
             damaged = damaged_text(raw)
             tasks = bool(re.search(r"\b(Übung\w*|Aufgabe\w*|Beispiel\w*)\b", raw, re.I))
-            versetzt, rasterbilder, pfade = arten[number - 1]
-            formel = versetzt or bool(MATHE.search(ARROW_BULLET.sub("", raw)))
-            grafik = any(b not in vorlagenbilder for b in rasterbilder) or pfade >= pfadgrenze
-            flags = [label for yes, label in [(thin, "wenig Text"), (damaged, "Zeichen prüfen"), (formel, "Formel"),
-                                              (grafik, "Grafik"), (tasks, "Aufgabe/Beispiel")] if yes]
+            shifted, raster_images, path_count = kinds[number - 1]
+            formula = shifted or bool(MATH_CHARS.search(ARROW_BULLET.sub("", raw)))
+            graphic = any(b not in template_images for b in raster_images) or path_count >= path_limit
+            flags = [label for yes, label in [(thin, "wenig Text"), (damaged, "Zeichen prüfen"), (formula, "Formel"),
+                                              (graphic, "Grafik"), (tasks, "Aufgabe/Beispiel")] if yes]
             if answer_start_page is not None:
                 flags.append("Endantworten-Abschnitt")
             extracted += [f"## PDF-Seite {number}", "", "```text", raw.strip(), "```", ""]
             index.append(f"- S. {number}: {preview}" + (" [" + ", ".join(flags) + "]" if flags else ""))
             image, status = None, dict(STATUS)
-            alt_hash, alt_status, alt_bild, alt_flags = alt.get((source.name, hashwert, number), (None, None, None, set()))
-            if alt_status is not None and alt_hash == hashwert:
-                status.update(alt_status)
-                uebernommen += 1
-                # Eine Fachprüfung am Rohtext gilt nicht für Formeln/Grafiken, auf die erst jetzt hingewiesen wird.
-                if {"Formel", "Grafik"} & set(flags) - alt_flags and not status["original_image_viewed"]:
+            old_hash, old_status, old_image, old_flags = old.get((source.name, digest, number), (None, None, None, set()))
+            if old_status is not None and old_hash == digest:
+                status.update(old_status)
+                carried_over += 1
+                # A subject review of the raw text does not cover formulas/graphics that are only flagged now.
+                if {"Formel", "Grafik"} & set(flags) - old_flags and not status["original_image_viewed"]:
                     status["subject_review"] = "offen"
-                if alt_bild and alt_bild.is_file():  # bereits angesehenes Bild hat Vorrang vor neuem Rendern
-                    image = f"bilder/{source.stem}-S{number:03}{alt_bild.suffix}"
-                    (ziel / image).write_bytes(alt_bild.read_bytes())
-            if image is None and (thin or damaged or formel or grafik):
+                if old_image and old_image.is_file():  # an image already viewed takes precedence over a new rendering
+                    image = f"bilder/{source.stem}-S{number:03}{old_image.suffix}"
+                    (out_dir / image).write_bytes(old_image.read_bytes())
+            if image is None and (thin or damaged or formula or graphic):
                 image = f"bilder/{source.stem}-S{number:03}.png"
                 page = document[number - 1]
-                page.render(scale=min(1.5, groesster_massstab(page))).to_pil().save(ziel / image)
+                page.render(scale=min(1.5, largest_scale(page))).to_pil().save(out_dir / image)
                 page.close()
             pages.append(dict(page=number, characters=len(raw), flags=flags, image=image, **status))
-        target = ziel / "md" / f"{source.stem}.md"
+        target = out_dir / "md" / f"{source.stem}.md"
         target.write_text("\n".join(extracted), encoding="utf-8")
-        records.append(dict(pdf=source.name, sha256=hashwert, markdown_sha256=sha256(target), pages=len(document),
+        records.append(dict(pdf=source.name, sha256=digest, markdown_sha256=sha256(target), pages=len(document),
                             markdown=f"md/{source.stem}.md", answer_start_page=answer_start_page, page_index=pages))
         document.close()
         index.append("")
-    (ziel / "Seitenindex.md").write_text("\n".join(index), encoding="utf-8")
-    (ziel / "manifest.json").write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
-    seiten = sum(r.get("pages", 0) for r in records)
-    unlesbar = sum("fehler" in r for r in records)
-    print(f"{len(records)} PDFs, {seiten} Seiten, {sum(1 for r in records if 'duplicate_of' in r)} Duplikate, "
-          f"{sum(p['image'] is not None for r in records for p in r.get('page_index', []))} Bildfälle, "
-          f"{uebernommen} Prüfstände übernommen, {unlesbar} nicht lesbar.")
-    return check(ziel, quelle, allow_unreadable=True), unlesbar
+    (out_dir / "Seitenindex.md").write_text("\n".join(index), encoding="utf-8")
+    (out_dir / "manifest.json").write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
+    page_total = sum(r.get("pages", 0) for r in records)
+    unreadable = sum("fehler" in r for r in records)
+    print(f"{len(records)} PDFs, {page_total} pages, {sum(1 for r in records if 'duplicate_of' in r)} duplicates, "
+          f"{sum(p['image'] is not None for r in records for p in r.get('page_index', []))} image cases, "
+          f"{carried_over} review records carried over, {unreadable} not readable.")
+    return check(out_dir, source_dir, allow_unreadable=True), unreadable
 
 
-def check(ziel, quelle=None, allow_unreadable=False):
-    """Technische Integrität prüfen; kein Nachweis einer Bild- oder Fachprüfung."""
-    ziel = Path(ziel)
-    probleme = unlesbar = 0
+def check(out_dir, source_dir=None, allow_unreadable=False):
+    """Check technical integrity; no proof of an image or subject review."""
+    out_dir = Path(out_dir)
+    problems = unreadable = 0
     try:
-        records = manifest_laden(ziel)
+        records = load_manifest(out_dir)
     except (OSError, ValueError, KeyError, TypeError) as error:
-        print(f"FEHLER Manifest: {error}")
+        print(f"ERROR manifest: {error}")
         return 1
-    index = (ziel / "Seitenindex.md").read_text(encoding="utf-8") if (ziel / "Seitenindex.md").is_file() else ""
+    index = (out_dir / "Seitenindex.md").read_text(encoding="utf-8") if (out_dir / "Seitenindex.md").is_file() else ""
     if not index:
-        print("FEHLER: Seitenindex.md fehlt oder ist leer"); probleme += 1
-    indexteile = re.split(r"(?m)^## (.+)\n", index)
-    gruppen = list(zip(indexteile[1::2], indexteile[2::2]))
-    if len(gruppen) != len(records):
-        print("FEHLER: Dokumentanzahl im Seitenindex stimmt nicht"); probleme += 1
+        print("ERROR: Seitenindex.md is missing or empty"); problems += 1
+    index_parts = re.split(r"(?m)^## (.+)\n", index)
+    groups = list(zip(index_parts[1::2], index_parts[2::2]))
+    if len(groups) != len(records):
+        print("ERROR: document count in Seitenindex.md does not match"); problems += 1
     for d in records:
         name = d["pdf"]
         if "fehler" in d:
-            blocks = [block for title, block in gruppen if title == Path(name).stem]
+            blocks = [block for title, block in groups if title == Path(name).stem]
             if len(blocks) != 1 or f"nicht lesbar: {d['fehler']}" not in blocks[0]:
-                print(f"FEHLER {name}: Fehlereintrag im Index fehlt"); probleme += 1
+                print(f"ERROR {name}: error entry missing from the index"); problems += 1
             else:
-                print(f"WARNUNG {name}: nicht lesbar ({d['fehler']}); nicht indiziert"); unlesbar += 1
+                print(f"WARNING {name}: not readable ({d['fehler']}); not indexed"); unreadable += 1
         elif "duplicate_of" not in d:
-            md = ausgabepfad(ziel, d["markdown"])
+            md = output_path(out_dir, d["markdown"])
             if not md.is_file():
-                print(f"FEHLER {md.name}: Markdown fehlt"); probleme += 1
+                print(f"ERROR {md.name}: Markdown missing"); problems += 1
                 continue
             text = md.read_text(encoding="utf-8")
-            sections = seitenabschnitte(text)
+            sections = page_sections(text)
             if [n for n, _ in sections] != list(range(1, d["pages"] + 1)):
-                print(f"FEHLER {md.name}: Seitenabschnitte fehlen, sind doppelt oder falsch geordnet"); probleme += 1
-            answer = next((n for n, raw in sections if antwortmarker(raw)), None)
+                print(f"ERROR {md.name}: page sections missing, duplicated or out of order"); problems += 1
+            answer = next((n for n, raw in sections if answer_marker(raw)), None)
             if answer != d.get("answer_start_page"):
-                print(f"FEHLER {md.name}: Endantwortenbeginn stimmt nicht; neu extrahieren"); probleme += 1
+                print(f"ERROR {md.name}: start of final answers does not match; extract again"); problems += 1
             if d.get("markdown_sha256") and sha256(md) != d["markdown_sha256"]:
-                print(f"FEHLER {md.name}: Rohtext geändert; Korrekturen separat speichern"); probleme += 1
+                print(f"ERROR {md.name}: raw text changed; save corrections separately"); problems += 1
             source = re.search(r"(?m)^Quelle: (.+)$", text)
             original = (md.parent / source.group(1)).resolve() if source else None
-            if quelle is None and original is not None:
-                quelle = original.parent
-            if original is None or quelle is None or original != (Path(quelle) / name).resolve():
-                print(f"FEHLER {md.name}: Quellenverweis stimmt nicht"); probleme += 1
+            if source_dir is None and original is not None:
+                source_dir = original.parent
+            if original is None or source_dir is None or original != (Path(source_dir) / name).resolve():
+                print(f"ERROR {md.name}: source link does not match"); problems += 1
             header = f"{Path(name).stem} ({d['pages']} PDF-Seiten)"
-            blocks = [block for title, block in gruppen if title == header]
+            blocks = [block for title, block in groups if title == header]
             if len(blocks) != 1:
-                print(f"FEHLER {name}: Index-Dokument fehlt oder ist doppelt"); probleme += 1
+                print(f"ERROR {name}: index entry missing or duplicated"); problems += 1
             else:
                 numbers = [int(n) for n in re.findall(r"(?m)^- S\. (\d+):", blocks[0])]
                 links = re.findall(r"\[Markdown\]\(([^\n]+)\)", blocks[0])
                 if numbers != list(range(1, d["pages"] + 1)) or [unquote(l) for l in links] != [d["markdown"]]:
-                    print(f"FEHLER {name}: Index-Seiten oder Markdown-Link stimmen nicht"); probleme += 1
+                    print(f"ERROR {name}: index pages or Markdown link do not match"); problems += 1
             for page in d["page_index"]:
-                if page.get("image") and not ausgabepfad(ziel, page["image"]).is_file():
-                    print(f"FEHLER {name}, Seite {page['page']}: Bild fehlt"); probleme += 1
+                if page.get("image") and not output_path(out_dir, page["image"]).is_file():
+                    print(f"ERROR {name}, page {page['page']}: image missing"); problems += 1
         else:
-            blocks = [block for title, block in gruppen if title == Path(name).stem]
+            blocks = [block for title, block in groups if title == Path(name).stem]
             if len(blocks) != 1 or f"Byte-identisch mit {d['duplicate_of']};" not in blocks[0]:
-                print(f"FEHLER {name}: Duplikat im Index fehlt"); probleme += 1
-    if quelle is None or not Path(quelle).is_dir():
-        print("FEHLER: Quellordner fehlt oder ist nicht bestimmbar")
-        return probleme + 1
-    for name in sorted({p.name for p in Path(quelle).glob("*.pdf")} - {d["pdf"] for d in records}):
-        print(f"VERALTET {name}: neue PDF, neu extrahieren"); probleme += 1
+                print(f"ERROR {name}: duplicate missing from the index"); problems += 1
+    if source_dir is None or not Path(source_dir).is_dir():
+        print("ERROR: source folder missing or cannot be determined")
+        return problems + 1
+    for name in sorted({p.name for p in Path(source_dir).glob("*.pdf")} - {d["pdf"] for d in records}):
+        print(f"STALE {name}: new PDF, extract again"); problems += 1
     for d in records:
-        pdf = Path(quelle) / d["pdf"]
+        pdf = Path(source_dir) / d["pdf"]
         if not pdf.exists():
-            print(f"WARNUNG {d['pdf']}: Original nicht gefunden"); probleme += 1
+            print(f"WARNING {d['pdf']}: original not found"); problems += 1
         elif not d.get("sha256"):
-            print(f"UNGEPRÜFT {d['pdf']}: SHA-256 fehlt, neu extrahieren"); probleme += 1
+            print(f"UNVERIFIED {d['pdf']}: SHA-256 missing, extract again"); problems += 1
         elif sha256(pdf) != d["sha256"]:
-            print(f"VERALTET {d['pdf']}: PDF geändert, neu extrahieren"); probleme += 1
+            print(f"STALE {d['pdf']}: PDF changed, extract again"); problems += 1
         elif "duplicate_of" not in d and "fehler" not in d:
-            document, grund = pdf_oeffnen(pdf)
+            document, reason = open_pdf(pdf)
             if document is None:  # the SHA-256 above already proves the file is unchanged
-                print(f"HINWEIS {d['pdf']}: Seitenzahl nicht geprüft ({grund})")
+                print(f"NOTE {d['pdf']}: page count not checked ({reason})")
                 continue
             with document:
                 if len(document) != d["pages"]:
-                    print(f"FEHLER {d['pdf']}: PDF-Seitenzahl stimmt nicht"); probleme += 1
-    if not probleme:
-        print("OK: Quellen, Seitenlisten, Indexlinks und eingetragene Bilddateien technisch geprüft.")
+                    print(f"ERROR {d['pdf']}: PDF page count does not match"); problems += 1
+    if not problems:
+        print("OK: sources, page lists, index links and listed image files technically checked.")
         if any("markdown_sha256" not in d for d in records if "duplicate_of" not in d and "fehler" not in d):
-            print("HINWEIS: Altbestand ohne Rohtext-Prüfsumme; Markdown-Inhaltsintegrität nicht belegt.")
+            print("NOTE: older output without raw-text checksum; Markdown content integrity not proven.")
     # Unreadable PDFs are recorded results, not broken output: search may use the rest, the exit code still says so.
-    return probleme if allow_unreadable else probleme + unlesbar
+    return problems if allow_unreadable else problems + unreadable
 
 
 MAX_PIXEL = 40_000_000  # spec 5H: one rendered page must not exhaust memory
 
 
-def groesster_massstab(page):
+def largest_scale(page):
     """Largest scale that keeps the page within MAX_PIXEL, rounded down to 2 decimals."""
     return math.floor(100 * math.sqrt(MAX_PIXEL / max(page.get_width() * page.get_height(), 1))) / 100
 
 
-def render(pdf, seite, ziel, scale):
+def render(pdf, page_no, out_dir, scale):
     if not math.isfinite(scale) or not 0 < scale <= 6:
-        raise ValueError("Rendermaßstab muss größer 0 und höchstens 6 sein")
-    ziel = Path(ziel)
-    if ziel.resolve() == Path(pdf).resolve().parent:
-        raise ValueError("Bilder außerhalb des Quellordners speichern")
+        raise ValueError("Render scale must be greater than 0 and at most 6")
+    out_dir = Path(out_dir)
+    if out_dir.resolve() == Path(pdf).resolve().parent:
+        raise ValueError("Save images outside the source folder")
     with pdfium.PdfDocument(str(pdf), password=os.environ.get("PAGECITE_PASSWORD")) as doc:
-        if not 1 <= seite <= len(doc):
-            raise ValueError(f"Seite {seite} außerhalb 1–{len(doc)}")
-        grenze = groesster_massstab(doc[seite - 1])
-        if scale > grenze:
-            raise ValueError(f"Seite zu groß für Maßstab {scale}: höchstens --scale {grenze} (40 Megapixel)")
-        ziel.mkdir(parents=True, exist_ok=True)
-        out = ausgabepfad(ziel, f"{Path(pdf).stem}-S{seite:03}.png")
-        meta = ausgabepfad(ziel, out.stem + ".json")
-        expected = dict(pdf_sha256=sha256(pdf), page=seite, scale=scale)
+        if not 1 <= page_no <= len(doc):
+            raise ValueError(f"Page {page_no} outside 1–{len(doc)}")
+        max_scale = largest_scale(doc[page_no - 1])
+        if scale > max_scale:
+            raise ValueError(f"Page too large for scale {scale}: at most --scale {max_scale} (40 megapixels)")
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out = output_path(out_dir, f"{Path(pdf).stem}-S{page_no:03}.png")
+        meta = output_path(out_dir, out.stem + ".json")
+        expected = dict(pdf_sha256=sha256(pdf), page=page_no, scale=scale)
         if out.exists() or meta.exists():
             if out.is_file() and meta.is_file():
                 old = json.loads(meta.read_text(encoding="utf-8"))
                 if old == dict(**expected, image_sha256=sha256(out)):
                     print(out.resolve()); return
-            raise FileExistsError("Vorhandenes Bild bleibt erhalten; neuen Bildordner wählen")
-        page = doc[seite - 1]
+            raise FileExistsError("Existing image is kept; choose a new image folder")
+        page = doc[page_no - 1]
         page.render(scale=scale).to_pil().save(out)
         page.close()
         meta.write_text(json.dumps(dict(**expected, image_sha256=sha256(out)), indent=2), encoding="utf-8")
     print(out.resolve())
 
 
-def gepruefte_gruppen(ordner):
-    root = Path(ordner)
+def checked_groups(folder):
+    root = Path(folder)
     manifests = [root / "manifest.json"] if (root / "manifest.json").is_file() else sorted(root.rglob("manifest.json"))
     if not manifests:
-        raise ValueError("Kein manifest.json gefunden; zuerst extrahieren")
+        raise ValueError("No manifest.json found; extract first")
     for manifest in manifests:
         with contextlib.redirect_stdout(io.StringIO()) as log:
-            probleme = check(manifest.parent, allow_unreadable=True)
-        if probleme:
-            raise ValueError(f"Sichtung nicht aktuell: {manifest.parent}\n{log.getvalue().strip()}")
-        yield manifest.parent, manifest_laden(manifest.parent)
+            problems = check(manifest.parent, allow_unreadable=True)
+        if problems:
+            raise ValueError(f"Review folder not current: {manifest.parent}\n{log.getvalue().strip()}")
+        yield manifest.parent, load_manifest(manifest.parent)
 
 
-def dokumentseite(ordner, name, seite):
-    treffer = [(group, doc) for group, docs in gepruefte_gruppen(ordner) for doc in docs if doc["pdf"] == name]
-    if len(treffer) != 1:
-        raise ValueError("PDF-Name fehlt oder ist mehrdeutig; Gruppenordner und vollständigen PDF-Namen verwenden")
-    group, doc = treffer[0]
+def document_page(folder, name, page_no):
+    matches = [(group, doc) for group, docs in checked_groups(folder) for doc in docs if doc["pdf"] == name]
+    if len(matches) != 1:
+        raise ValueError("PDF name missing or ambiguous; use the group folder and the full PDF name")
+    group, doc = matches[0]
     if "fehler" in doc:
-        raise ValueError(f"PDF nicht lesbar: {doc['fehler']}")
+        raise ValueError(f"PDF not readable: {doc['fehler']}")
     if "duplicate_of" in doc:
-        raise ValueError(f"Byte-identisch; stattdessen {doc['duplicate_of']} lesen")
-    if not 1 <= seite <= doc["pages"]:
-        raise ValueError(f"Seite außerhalb 1–{doc['pages']}")
-    raw = dict(seitenabschnitte(ausgabepfad(group, doc["markdown"]).read_text(encoding="utf-8")))[seite]
+        raise ValueError(f"Byte-identical; read {doc['duplicate_of']} instead")
+    if not 1 <= page_no <= doc["pages"]:
+        raise ValueError(f"Page outside 1–{doc['pages']}")
+    raw = dict(page_sections(output_path(group, doc["markdown"]).read_text(encoding="utf-8")))[page_no]
     return group, doc, raw
 
 
-def suche(ordner, suchtext, limit=5, offset=0, mit_antworten=False):
-    aufgabe = re.search(r"\b(?:Aufgabe|Nr\.?|Nummer)\s*(\d+)\b", suchtext, re.I)
-    woerter = re.findall(r"\w+", (suchtext[:aufgabe.start()] + suchtext[aufgabe.end():] if aufgabe else suchtext).casefold())
-    task_pattern = re.compile(r"(?im)^[ \t]*(?:Aufgabe[ \t]+)?" + aufgabe[1] + r"(?:[.):]|[ \t]+)") if aufgabe else None
-    if (not woerter and not aufgabe) or not 1 <= limit <= 50 or offset < 0:
-        raise ValueError("Suchtext benötigt Wörter; limit 1–50, offset mindestens 0")
-    treffer, bildbedarf, ausgeblendet = [], 0, 0
-    for group, docs in gepruefte_gruppen(ordner):
+def search(folder, query, limit=5, offset=0, with_answers=False):
+    task_no = re.search(r"\b(?:Aufgabe|Nr\.?|Nummer)\s*(\d+)\b", query, re.I)
+    words = re.findall(r"\w+", (query[:task_no.start()] + query[task_no.end():] if task_no else query).casefold())
+    task_pattern = re.compile(r"(?im)^[ \t]*(?:Aufgabe[ \t]+)?" + task_no[1] + r"(?:[.):]|[ \t]+)") if task_no else None
+    if (not words and not task_no) or not 1 <= limit <= 50 or offset < 0:
+        raise ValueError("Search text needs words; --limit 1–50, --offset at least 0")
+    matches, low_text_pages, hidden = [], 0, 0
+    for group, docs in checked_groups(folder):
         for doc in docs:
             if "duplicate_of" in doc or "fehler" in doc:
                 continue
-            for number, raw in seitenabschnitte(ausgabepfad(group, doc["markdown"]).read_text(encoding="utf-8")):
-                # Altbestände enthalten noch U+FFFE aus der Silbentrennung.
-                text, verborgen = aufgabentext(trennung(raw), number, doc.get("answer_start_page"))
-                if mit_antworten:
+            for number, raw in page_sections(output_path(group, doc["markdown"]).read_text(encoding="utf-8")):
+                # Older outputs still contain U+FFFE from hyphenation.
+                text, answers_hidden = task_text(dehyphenate(raw), number, doc.get("answer_start_page"))
+                if with_answers:
                     text = raw
-                ausgeblendet += int(verborgen and not mit_antworten)
-                bildbedarf += int("wenig Text" in doc["page_index"][number - 1]["flags"])
+                hidden += int(answers_hidden and not with_answers)
+                low_text_pages += int("wenig Text" in doc["page_index"][number - 1]["flags"])
                 if not text:
                     continue
                 task = task_pattern.search(text) if task_pattern else None
                 if task_pattern and task is None:
                     continue
-                titel = " ".join(text.splitlines()[:4])
+                head = " ".join(text.splitlines()[:4])
                 corpus = (doc["pdf"] + " " + text).casefold()
-                if not all(w in corpus for w in woerter):
+                if not all(w in corpus for w in words):
                     continue
-                score = sum(3 * (w in doc["pdf"].casefold()) + 2 * (w in titel.casefold()) for w in woerter)
-                flach = " ".join((text[task.start():] if task else text).split())
-                start = max(0, min((flach.casefold().find(w) for w in woerter if w in flach.casefold()), default=0) - 45)
-                treffer.append((score, dict(ordner=str(group.resolve()), pdf=doc["pdf"], pdf_seite=number,
-                                           vorschau=flach[start:start + 160], antworten_ausgeblendet=verborgen and not mit_antworten)))
-    treffer.sort(key=lambda item: (-item[0], item[1]["ordner"], item[1]["pdf"], item[1]["pdf_seite"]))
-    return dict(gesamt=len(treffer), treffer=[hit for _, hit in treffer[offset:offset + limit]],
-                naechster_offset=offset + limit if offset + limit < len(treffer) else None,
-                seiten_mit_bildbedarf=bildbedarf, seiten_ausgeblendet=ausgeblendet,
-                hinweis="Wortsuche, keine semantische Suche. Scans und Bildinhalte können ohne Text unauffindbar sein. Lösungsmarker sind heuristisch.")
+                score = sum(3 * (w in doc["pdf"].casefold()) + 2 * (w in head.casefold()) for w in words)
+                flat = " ".join((text[task.start():] if task else text).split())
+                start = max(0, min((flat.casefold().find(w) for w in words if w in flat.casefold()), default=0) - 45)
+                matches.append((score, dict(ordner=str(group.resolve()), pdf=doc["pdf"], pdf_seite=number,
+                                           vorschau=flat[start:start + 160], antworten_ausgeblendet=answers_hidden and not with_answers)))
+    matches.sort(key=lambda item: (-item[0], item[1]["ordner"], item[1]["pdf"], item[1]["pdf_seite"]))
+    return dict(gesamt=len(matches), treffer=[hit for _, hit in matches[offset:offset + limit]],
+                naechster_offset=offset + limit if offset + limit < len(matches) else None,
+                seiten_mit_bildbedarf=low_text_pages, seiten_ausgeblendet=hidden,
+                hinweis="Word search, not semantic search. Scans and image content without text may not be found. Solution markers are heuristic.")
 
 
-def lesen(ordner, name, seite, mit_antworten=False, offset=0, zeichen=12000, arbeitsfassung=False):
-    if offset < 0 or not 1 <= zeichen <= 50000:
-        raise ValueError("offset mindestens 0; zeichen 1–50000")
-    group, doc, raw = dokumentseite(ordner, name, seite)
-    text, verborgen = aufgabentext(raw, seite, doc.get("answer_start_page"))
-    if mit_antworten:
+def read(folder, name, page_no, with_answers=False, offset=0, max_chars=12000, working_copy=False):
+    if offset < 0 or not 1 <= max_chars <= 50000:
+        raise ValueError("--offset at least 0; --zeichen 1–50000")
+    group, doc, raw = document_page(folder, name, page_no)
+    text, answers_hidden = task_text(raw, page_no, doc.get("answer_start_page"))
+    if with_answers:
         text = raw
-    page = doc["page_index"][seite - 1]
-    result = dict(pdf=name, pdf_seite=seite, pdf_sha256=doc["sha256"],
+    page = doc["page_index"][page_no - 1]
+    result = dict(pdf=name, pdf_seite=page_no, pdf_sha256=doc["sha256"],
                   flags=page["flags"], status={k: page[k] for k in STATUS},
-                  antworten_ausgeblendet=verborgen and not mit_antworten,
-                  bild=str(ausgabepfad(group, page["image"]).resolve()) if page.get("image") and (mit_antworten or not verborgen) else None,
-                  hinweis="Formeln, Tabellen und Diagramme am Original ansehen, auch ohne Warnflag. Rendern ist keine Bildsichtung.")
-    if arbeitsfassung:
-        if verborgen and not mit_antworten:
-            raise ValueError("Arbeitsfassung einer Lösungs-/Mischseite nur mit --mit-antworten lesen")
-        meta = ausgabepfad(group, f"arbeitsfassung/{Path(name).stem}-S{seite:03}.json")
+                  antworten_ausgeblendet=answers_hidden and not with_answers,
+                  bild=str(output_path(group, page["image"]).resolve()) if page.get("image") and (with_answers or not answers_hidden) else None,
+                  hinweis="View formulas, tables and diagrams on the original, even without a warning flag. Rendering is not an image review.")
+    if working_copy:
+        if answers_hidden and not with_answers:
+            raise ValueError("Read a working copy of a solution/mixed page only with --mit-antworten")
+        meta = output_path(group, f"arbeitsfassung/{Path(name).stem}-S{page_no:03}.json")
         note = json.loads(meta.read_text(encoding="utf-8"))
-        asset = ausgabepfad(group, note["datei"])
-        if (note["pdf_sha256"] != doc["sha256"] or note["pdf"] != name or note["pdf_seite"] != seite
-                or note["markdown_sha256"] != sha256(ausgabepfad(group, doc["markdown"])) or note["datei_sha256"] != sha256(asset)):
-            raise ValueError("Arbeitsfassung oder Quelle verändert; erneut prüfen, alte Fassung bleibt erhalten")
-        result["arbeitsfassung"] = dict(datei=str(asset.resolve()), status=note["status"], hinweis="Vom Bearbeiter angegebener Prüfstatus, keine automatische Fachfreigabe")
+        asset = output_path(group, note["datei"])
+        if (note["pdf_sha256"] != doc["sha256"] or note["pdf"] != name or note["pdf_seite"] != page_no
+                or note["markdown_sha256"] != sha256(output_path(group, doc["markdown"])) or note["datei_sha256"] != sha256(asset)):
+            raise ValueError("Working copy or source changed; check again, the old version is kept")
+        result["arbeitsfassung"] = dict(datei=str(asset.resolve()), status=note["status"], hinweis="Review status stated by the editor, not an automatic subject approval")
         text = asset.read_text(encoding="utf-8") if asset.suffix.lower() in (".md", ".txt", ".csv", ".tex") else ""
     if offset > len(text):
-        raise ValueError("offset liegt hinter dem Textende")
-    result.update(text=text[offset:offset + zeichen], gesamtzeichen=len(text),
-                  naechster_offset=offset + zeichen if offset + zeichen < len(text) else None)
+        raise ValueError("--offset is past the end of the text")
+    result.update(text=text[offset:offset + max_chars], gesamtzeichen=len(text),
+                  naechster_offset=offset + max_chars if offset + max_chars < len(text) else None)
     return result
 
 
-def speichern(ordner, name, seite, arbeitsdatei, status="offen", mit_antworten=False):
-    group, doc, raw = dokumentseite(ordner, name, seite)
-    if aufgabentext(raw, seite, doc.get("answer_start_page"))[1] and not mit_antworten:
-        raise ValueError("Arbeitsfassung einer Lösungs-/Mischseite nur mit --mit-antworten speichern")
-    source = Path(arbeitsdatei)
+def save(folder, name, page_no, work_file, status="offen", with_answers=False):
+    group, doc, raw = document_page(folder, name, page_no)
+    if task_text(raw, page_no, doc.get("answer_start_page"))[1] and not with_answers:
+        raise ValueError("Save a working copy of a solution/mixed page only with --mit-antworten")
+    source = Path(work_file)
     if source.suffix.lower() not in (".md", ".txt", ".csv", ".tex", ".png", ".jpg", ".jpeg"):
-        raise ValueError("Arbeitsdatei muss Markdown, Text, CSV, LaTeX, PNG oder JPEG sein")
+        raise ValueError("Work file must be Markdown, text, CSV, LaTeX, PNG or JPEG")
     payload = source.read_bytes()
     if source.suffix.lower() in (".md", ".txt", ".csv", ".tex"):
         payload.decode("utf-8")
     else:
         with Image.open(io.BytesIO(payload)) as image:
             image.verify()
-    base = f"arbeitsfassung/{Path(name).stem}-S{seite:03}"
-    asset, meta = ausgabepfad(group, base + source.suffix.lower()), ausgabepfad(group, base + ".json")
+    base = f"arbeitsfassung/{Path(name).stem}-S{page_no:03}"
+    asset, meta = output_path(group, base + source.suffix.lower()), output_path(group, base + ".json")
     if meta.exists() or asset.exists():
-        raise FileExistsError("Arbeitsfassung bleibt erhalten; für eine Überarbeitung erst vergleichen und sichern")
-    record = dict(pdf=name, pdf_seite=seite, pdf_sha256=doc["sha256"],
-                  markdown_sha256=sha256(ausgabepfad(group, doc["markdown"])),
+        raise FileExistsError("Working copy is kept; for a revision, compare and back up first")
+    record = dict(pdf=name, pdf_seite=page_no, pdf_sha256=doc["sha256"],
+                  markdown_sha256=sha256(output_path(group, doc["markdown"])),
                   datei=asset.relative_to(group.resolve()).as_posix(),
                   datei_sha256=hashlib.sha256(payload).hexdigest(), status=status)
     asset.parent.mkdir(parents=True, exist_ok=True)
@@ -634,34 +634,34 @@ if __name__ == "__main__":
         sys.stderr.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    e = sub.add_parser("extract"); e.add_argument("quelle"); e.add_argument("ziel")
-    e.add_argument("--alt", help="früherer Sichtungsordner, dessen Prüfstatus übernommen wird")
-    e.add_argument("--titel", help="Überschrift des Seitenindex")
-    c = sub.add_parser("check"); c.add_argument("ziel")
-    r = sub.add_parser("render"); r.add_argument("pdf"); r.add_argument("seite", type=int)
-    r.add_argument("ziel"); r.add_argument("--scale", type=float, default=2)
-    s = sub.add_parser("search"); s.add_argument("ordner"); s.add_argument("suchtext")
+    e = sub.add_parser("extract"); e.add_argument("source"); e.add_argument("target")
+    e.add_argument("--alt", help="previous review folder whose review status is carried over")
+    e.add_argument("--titel", help="heading of Seitenindex.md")
+    c = sub.add_parser("check"); c.add_argument("target")
+    r = sub.add_parser("render"); r.add_argument("pdf"); r.add_argument("page", type=int)
+    r.add_argument("target"); r.add_argument("--scale", type=float, default=2)
+    s = sub.add_parser("search"); s.add_argument("folder"); s.add_argument("query")
     s.add_argument("--limit", type=int, default=5); s.add_argument("--offset", type=int, default=0)
-    l = sub.add_parser("read"); l.add_argument("ordner"); l.add_argument("pdf"); l.add_argument("seite", type=int)
+    l = sub.add_parser("read"); l.add_argument("folder"); l.add_argument("pdf"); l.add_argument("page", type=int)
     l.add_argument("--offset", type=int, default=0); l.add_argument("--zeichen", type=int, default=12000)
     l.add_argument("--arbeitsfassung", action="store_true")
-    p = sub.add_parser("save"); p.add_argument("ordner"); p.add_argument("pdf"); p.add_argument("seite", type=int)
-    p.add_argument("arbeitsdatei"); p.add_argument("--status", choices=("offen", "original-geprüft", "fachlich-geprüft"), default="offen")
+    p = sub.add_parser("save"); p.add_argument("folder"); p.add_argument("pdf"); p.add_argument("page", type=int)
+    p.add_argument("work_file"); p.add_argument("--status", choices=("offen", "original-geprüft", "fachlich-geprüft"), default="offen")
     for parser in (s, l, p):
-        parser.add_argument("--mit-antworten", action="store_true", help="Lösungsbereiche ausdrücklich einbeziehen")
+        parser.add_argument("--mit-antworten", action="store_true", help="explicitly include solution areas")
     a = ap.parse_args()
     try:
         if a.cmd == "extract":
-            sys.exit(1 if extract(a.quelle, a.ziel, a.alt, a.titel) else 0)
+            sys.exit(1 if extract(a.source, a.target, a.alt, a.titel) else 0)
         if a.cmd == "check":
-            sys.exit(1 if check(a.ziel) else 0)
+            sys.exit(1 if check(a.target) else 0)
         if a.cmd == "render":
-            render(a.pdf, a.seite, a.ziel, a.scale)
+            render(a.pdf, a.page, a.target, a.scale)
         elif a.cmd == "search":
-            print(json.dumps(suche(a.ordner, a.suchtext, a.limit, a.offset, a.mit_antworten), ensure_ascii=False, indent=2))
+            print(json.dumps(search(a.folder, a.query, a.limit, a.offset, a.mit_antworten), ensure_ascii=False, indent=2))
         elif a.cmd == "read":
-            print(json.dumps(lesen(a.ordner, a.pdf, a.seite, a.mit_antworten, a.offset, a.zeichen, a.arbeitsfassung), ensure_ascii=False, indent=2))
+            print(json.dumps(read(a.folder, a.pdf, a.page, a.mit_antworten, a.offset, a.zeichen, a.arbeitsfassung), ensure_ascii=False, indent=2))
         elif a.cmd == "save":
-            print(json.dumps(speichern(a.ordner, a.pdf, a.seite, a.arbeitsdatei, a.status, a.mit_antworten), ensure_ascii=False, indent=2))
+            print(json.dumps(save(a.folder, a.pdf, a.page, a.work_file, a.status, a.mit_antworten), ensure_ascii=False, indent=2))
     except (OSError, ValueError, KeyError, TypeError, pdfium.PdfiumError) as error:
-        ap.exit(1, f"FEHLER: {error}\n")
+        ap.exit(1, f"ERROR: {error}\n")

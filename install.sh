@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Verknüpft diesen Klon in die Skill-Ordner von Claude Code, VS Code/Copilot/Codex und Antigravity.
-# Aktualisieren: im Klon `git pull` – alle Verknüpfungen zeigen auf denselben Stand.
+# Links this clone into the skill folders of Claude Code, VS Code/Copilot/Codex and Antigravity.
+# Update: run `git pull` in the clone; all links point to the same state.
 set -euo pipefail
 NAME=pagecite
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -11,17 +11,17 @@ for dir in "$SKILL_HOME/.claude/skills" "$SKILL_HOME/.agents/skills" "$SKILL_HOM
   mkdir -p "$dir"
   target="$dir/$NAME"
   if [ -L "$target" ] && [ "$(readlink "$target")" = "$SRC" ]; then
-    echo "bereits verknüpft: $target"
+    echo "already linked: $target"
     continue
   fi
   if [ -e "$target" ] || [ -L "$target" ]; then
-    echo "Konflikt: $target bleibt unverändert; vorhandene Kopie oder fremde Verknüpfung zuerst prüfen" >&2
+    echo "Conflict: $target stays unchanged; check the existing copy or foreign link first" >&2
     conflicts=1
     continue
   fi
   ln -s "$SRC" "$target"
-  echo "verknüpft: $target -> $SRC"
+  echo "linked: $target -> $SRC"
 done
 
-echo "Benötigt Python-Paket: python3 -m pip install -r \"$SRC/scripts/requirements.txt\""
+echo "Requires Python packages: python3 -m pip install -r \"$SRC/scripts/requirements.txt\""
 exit "$conflicts"

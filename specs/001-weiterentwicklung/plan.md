@@ -1,5 +1,7 @@
 # PageCite 001 – Umsetzungsplan
 
+> Historical planning notes, German, not maintained. Current documentation: README.md and SKILL.md in the repository root.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Ein PDF-Werkzeug, dem jeder Nutzer bei beliebiger Größe und beliebigem Inhalt vertrauen kann – genauer (A), messbar (B), robust und sicher (H), international (C), sparsam bei Großbeständen (D, E), OCR nur nach Messung (F).

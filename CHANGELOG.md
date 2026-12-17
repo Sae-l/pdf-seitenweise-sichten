@@ -1,7 +1,8 @@
-# Änderungen
+# Changelog
 
 ## Unreleased
 
+- English repository: code names, comments, console and error messages, `--help` texts and the JSON `hinweis` texts are English; so are `AGENTS.md`, `CONTRIBUTING.md`, `docs/installation.md`, `docs/repository-konfiguration.md`, `references/gezielte-nutzung.md` and the installer messages. Unchanged on purpose: CLI options, JSON and manifest keys, status and flag values, script file names and everything written into output files (`Seitenindex.md`, `md/`, `manifest.json` including `fehler` reasons), so existing reviews and agents keep working. Messages now start with `ERROR`, `WARNING`, `NOTE`, `STALE` and `UNVERIFIED` instead of `FEHLER`, `WARNUNG`, `HINWEIS`, `VERALTET` and `UNGEPRÜFT`; update scripts that match these words. Historical planning notes stay German with a one-line notice.
 - `[Zeichen prüfen]` now also flags pages whose text is mostly control characters (broken ToUnicode map). Found in `TAMReview.pdf` from the pdf.js test set: 21 of 23 pages were unreadable but had no flag.
 - `[Formel]`: superscripts and subscripts are detected when a PDF sets `1 Tf` and scales the text matrix (htmldoc, cairo); the effective font size now includes the text matrix.
 - `[Formel]`: an arrow (`→`, `⇒`) used as a bullet at the start of a line no longer counts as math.

@@ -133,11 +133,11 @@ Das Python-Werkzeug verarbeitet lokal. Welche Inhalte ein KI-Agent an seinen Anb
 
 | Einstieg | Inhalt |
 | --- | --- |
-| [Installation und Updates](docs/installation.md) | Passender Weg für Projekt, ZIP, globale Verknüpfungen und Cloud |
-| [Nutzungsbeispiele](references/gezielte-nutzung.md) | Suche, Seitenlesen, Bilder und Arbeitsfassungen |
+| [Installation und Updates](docs/installation.md) | Passender Weg für Projekt, ZIP, globale Verknüpfungen und Cloud (Englisch) |
+| [Nutzungsbeispiele](references/gezielte-nutzung.md) | Suche, Seitenlesen, Bilder und Arbeitsfassungen (Englisch) |
 | [Skill-Anweisung](SKILL.md) | Verbindlicher Ablauf für Agenten |
 | [Änderungen](CHANGELOG.md) · [Release-Hinweise](docs/releases/v2.0.0.md) | Neuerungen und Versionsgrenzen |
 | [Plan und Nachweise](Obsidian-Plan/00%20Start.md) | Entscheidungen, frühere Messungen und offene Schritte |
-| [Mitwirken](CONTRIBUTING.md) | Fehler melden und Änderungen nachvollziehbar prüfen |
+| [Mitwirken](CONTRIBUTING.md) | Fehler melden und Änderungen nachvollziehbar prüfen (Englisch) |
 
 [MIT-Lizenz](LICENSE) für eigenen Code und Dokumentation. Rechte an fremden PDF-Unterlagen bleiben bei deren Rechteinhabern. Entwickelt von [Sae-l](https://github.com/Sae-l), entstanden im Formelsammlungsprojekt.
