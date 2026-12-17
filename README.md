@@ -21,7 +21,7 @@ A local Python tool and agent skill for lecture slides, exercise sheets and form
   <a href="https://github.com/Sae-l/pagecite/actions/workflows/checks.yml"><img src="https://github.com/Sae-l/pagecite/actions/workflows/checks.yml/badge.svg?branch=main" alt="Current status of the Windows and Linux CI" /></a>
 </p>
 
-> The tool's messages, index headings and the detailed documentation are in German. Commands, file names and JSON fields are the same in every language.
+> The tool's messages and the current documentation are in English; older planning notes stay German. Its output format keeps German names: index headings, flags, status values, JSON fields and some option names (`--titel`, `--zeichen`, `--mit-antworten`). They stay stable so that existing reviews and agents keep working.
 
 ## Search less. Work more precisely.
 
@@ -133,10 +133,11 @@ The Python tool runs locally. What an AI agent sends to its provider depends on 
 
 | Link | Content |
 | --- | --- |
-| [Installation and updates](docs/installation.md) | Project, ZIP, global links and cloud (German) |
-| [Usage examples](references/gezielte-nutzung.md) | Search, page reading, images and working copies (German) |
-| [Skill instructions](SKILL.md) | Binding workflow for agents (German) |
-| [Changes](CHANGELOG.md) · [Release notes](docs/releases/v2.0.0.md) | What changed and known limits (German) |
-| [Contributing](CONTRIBUTING.md) | Reporting bugs and checking changes (German) |
+| [Installation and updates](docs/installation.md) | Project, ZIP, global links and cloud |
+| [Usage examples](references/gezielte-nutzung.md) | Search, page reading, images and working copies |
+| [Skill instructions](SKILL.md) | Binding workflow for agents |
+| [Changes](CHANGELOG.md) · [Release notes](docs/releases/v2.0.0.md) | What changed and known limits (older entries German) |
+| [Plan and evidence](Obsidian-Plan/00%20Start.md) | Decisions, earlier measurements and open steps (German planning notes) |
+| [Contributing](CONTRIBUTING.md) | Reporting bugs and checking changes |
 
 [MIT License](LICENSE) for the code and documentation in this repository. Rights to third-party PDF material remain with their owners. Developed by [Sae-l](https://github.com/Sae-l), originally for a formula collection project.

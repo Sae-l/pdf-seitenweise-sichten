@@ -1,44 +1,44 @@
 #!/usr/bin/env python3
-"""Erzeugt das Plugin-Paket für Claude Code und Codex/ChatGPT aus den Quelldateien im Repository.
+"""Build the plugin package for Claude Code and Codex/ChatGPT from the source files in the repository.
 
-  python scripts/plugin_paket.py           # plugins/pagecite/ neu erzeugen
-  python scripts/plugin_paket.py --check   # nur prüfen, ob das eingecheckte Paket aktuell ist
+  python scripts/plugin_paket.py           # regenerate plugins/pagecite/
+  python scripts/plugin_paket.py --check   # only check whether the committed package is current
 
-Das Paket ist eine erzeugte Kopie: nur an der Quelle (SKILL.md, scripts/, references/) ändern.
+The package is a generated copy: change only the source (SKILL.md, scripts/, references/).
 """
 import argparse, filecmp, json, shutil, sys, tempfile
 from pathlib import Path
 
-from install_projekt import NAME, ROOT, kopiere_skill
+from install_projekt import NAME, ROOT, copy_skill
 
-ZIEL = ROOT / "plugins" / NAME
-BESCHREIBUNG = ("PageCite: token-efficient, page-cited review of local PDFs (slides, exercise sheets, manuals, papers): "
+TARGET = ROOT / "plugins" / NAME
+DESCRIPTION = ("PageCite: token-efficient, page-cited review of local PDFs (slides, exercise sheets, manuals, papers): "
                 "page index, per-page Markdown, flags for formulas and graphics, targeted original-page rendering.")
 
 
-def bauen(ziel):
-    archiv = json.loads((ROOT / "ARCHIVE.json").read_text(encoding="utf-8"))
-    kopiere_skill(ziel / "skills" / NAME)
-    gemeinsam = dict(name=NAME, version=archiv["version"], description=BESCHREIBUNG,
-                     author=dict(name=archiv["owner"]), homepage=f"https://github.com/Sae-l/{NAME}",
+def build(target):
+    archive = json.loads((ROOT / "ARCHIVE.json").read_text(encoding="utf-8"))
+    copy_skill(target / "skills" / NAME)
+    common = dict(name=NAME, version=archive["version"], description=DESCRIPTION,
+                     author=dict(name=archive["owner"]), homepage=f"https://github.com/Sae-l/{NAME}",
                      repository=f"https://github.com/Sae-l/{NAME}", license="MIT",
                      keywords=["pdf", "lecture-notes", "study", "markdown", "token-efficient"])
-    schreibe(ziel / ".claude-plugin" / "plugin.json", gemeinsam)
-    schreibe(ziel / "plugin.json", {"$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", **gemeinsam})
+    write_json(target / ".claude-plugin" / "plugin.json", common)
+    write_json(target / "plugin.json", {"$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", **common})
 
 
-def schreibe(pfad, daten):
-    pfad.parent.mkdir(parents=True, exist_ok=True)
-    pfad.write_text(json.dumps(daten, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+def write_json(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
 
 
-def abweichungen(a, b):
-    vergleich = filecmp.dircmp(a, b, ignore=["__pycache__"])
-    fehler = [f"{a / n}" for n in vergleich.left_only] + [f"{b / n}" for n in vergleich.right_only]
-    fehler += [f"{a / n}" for n in vergleich.common_files if not filecmp.cmp(a / n, b / n, shallow=False)]
-    for unter in vergleich.common_dirs:
-        fehler += abweichungen(a / unter, b / unter)
-    return fehler
+def differences(a, b):
+    comparison = filecmp.dircmp(a, b, ignore=["__pycache__"])
+    diffs = [f"{a / n}" for n in comparison.left_only] + [f"{b / n}" for n in comparison.right_only]
+    diffs += [f"{a / n}" for n in comparison.common_files if not filecmp.cmp(a / n, b / n, shallow=False)]
+    for sub in comparison.common_dirs:
+        diffs += differences(a / sub, b / sub)
+    return diffs
 
 
 if __name__ == "__main__":
@@ -47,14 +47,14 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.check:
         with tempfile.TemporaryDirectory() as tmp:
-            soll = Path(tmp) / NAME
-            bauen(soll)
-            fehler = abweichungen(soll, ZIEL) if ZIEL.is_dir() else [f"fehlt: {ZIEL}"]
-        if fehler:
-            sys.exit("Plugin-Paket veraltet; `python scripts/plugin_paket.py` ausführen:\n" + "\n".join(fehler))
-        print("Plugin-Paket: aktuell")
+            expected = Path(tmp) / NAME
+            build(expected)
+            diffs = differences(expected, TARGET) if TARGET.is_dir() else [f"missing: {TARGET}"]
+        if diffs:
+            sys.exit("Plugin package out of date; run `python scripts/plugin_paket.py`:\n" + "\n".join(diffs))
+        print("Plugin package: current")
     else:
-        if ZIEL.exists():
-            shutil.rmtree(ZIEL)  # erzeugte Kopie; Quelle bleibt unberührt
-        bauen(ZIEL)
-        print(f"erzeugt: {ZIEL.relative_to(ROOT)}")
+        if TARGET.exists():
+            shutil.rmtree(TARGET)  # generated copy; the source stays untouched
+        build(TARGET)
+        print(f"generated: {TARGET.relative_to(ROOT)}")

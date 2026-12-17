@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Technische Plattformtests ohne Agent-Konto; schreibt nur in temporäre Verzeichnisse."""
+"""Technical platform tests without an agent account; writes only to temporary folders."""
 import os
 from pathlib import Path
 import subprocess
@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = "pagecite"
 
 
-class Installationstest(unittest.TestCase):
+class InstallTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -28,7 +28,7 @@ class Installationstest(unittest.TestCase):
                     "-Zielbasis", str(home)] if os.name == "nt" else ["bash", str(ROOT / "install.sh"), str(home)])
         result = subprocess.run(command, cwd=self.work, capture_output=True, text=True, errors="replace")
         if os.name == "nt" and "UnauthorizedAccess" in result.stderr:
-            self.skipTest("Windows-Ausführungsrichtlinie sperrt .ps1; portable Projektinstallation separat geprüft")
+            self.skipTest("Windows execution policy blocks .ps1; the portable project install is checked separately")
         return result
 
     def test_project_copies_run_from_another_directory(self):
@@ -108,7 +108,7 @@ class Installationstest(unittest.TestCase):
                                     capture_output=True, text=True, errors="replace")
             if result.returncode and any(message in result.stdout + result.stderr
                                          for message in ("Zugriff verweigert", "Access is denied")):
-                self.skipTest("Sandbox sperrt Junction-Erzeugung; Pfadschutz hier nicht ausführbar")
+                self.skipTest("sandbox blocks junction creation; path protection cannot be tested here")
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         else:
             link.symlink_to(outside, target_is_directory=True)
@@ -142,5 +142,5 @@ class Installationstest(unittest.TestCase):
 if __name__ == "__main__":
     result = unittest.main(exit=False).result
     if os.environ.get("GITHUB_ACTIONS") and result.skipped:
-        sys.exit("CI muss auch den nativen Installer ausführen; übersprungene Tests sind kein Nachweis")
+        sys.exit("CI must also run the native installer; skipped tests are no proof")
     sys.exit(0 if result.wasSuccessful() else 1)
