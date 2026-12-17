@@ -69,7 +69,7 @@ Als Plugin aus diesem Repository (Python mit `pypdfium2` und `Pillow` muss lokal
 /plugin install pagecite --marketplace Sae-l/pagecite
 ```
 
-Das ist der Befehl für Claude Code. Für Codex lautet er `codex plugin marketplace add Sae-l/pagecite`, danach `codex plugin add pagecite@sae-l-skills`. Cursor und VS Code/Copilot lesen den Skill aus der Projektkopie unten. Ein Agent kann die Einrichtung selbst übernehmen: [Anleitung für Agenten](AGENTS.md#installation-für-nutzer). Der Ordner [`plugins/`](plugins/pagecite) ist die daraus erzeugte Plugin-Kopie von `SKILL.md`, `scripts/` und `references/`; geändert wird nur an der Quelle.
+Das ist der Befehl für Claude Code. Für Codex lautet er `codex plugin marketplace add Sae-l/pagecite`, danach `codex plugin add pagecite@sae-l-skills`. Cursor und VS Code/Copilot lesen den Skill aus der Projektkopie unten. Ein Agent kann die Einrichtung selbst übernehmen: [Anleitung für Agenten](AGENTS.md#installation-for-users). Der Ordner [`plugins/`](plugins/pagecite) ist die daraus erzeugte Plugin-Kopie von `SKILL.md`, `scripts/` und `references/`; geändert wird nur an der Quelle.
 
 Alternativ installierst du den Skill aus dem geklonten Repository in ein **bereits vorhandenes Zielprojekt**:
 
