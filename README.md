@@ -71,7 +71,7 @@ As a plugin from this repository (Python with `pypdfium2` and `Pillow` must be i
 /plugin install pagecite --marketplace Sae-l/pagecite
 ```
 
-That is the Claude Code command. For Codex: `codex plugin marketplace add Sae-l/pagecite`, then `codex plugin add pagecite@sae-l-skills`. Cursor and VS Code/Copilot read the skill from a project copy (below). An agent can do the setup itself: [instructions for agents](AGENTS.md#installation-für-nutzer). The [`plugins/`](plugins/pagecite) folder is a generated copy of `SKILL.md`, `scripts/` and `references/`; changes are made only in the source files.
+That is the Claude Code command. For Codex: `codex plugin marketplace add Sae-l/pagecite`, then `codex plugin add pagecite@sae-l-skills`. Cursor and VS Code/Copilot read the skill from a project copy (below). An agent can do the setup itself: [instructions for agents](AGENTS.md#installation-for-users). The [`plugins/`](plugins/pagecite) folder is a generated copy of `SKILL.md`, `scripts/` and `references/`; changes are made only in the source files.
 
 Alternatively, install the skill from the cloned repository into an **existing project**:
 
@@ -103,7 +103,7 @@ Check formulas against the original page image and do not reveal the final answe
 | `save` | Store a prepared file with its source and review status |
 | `check` | Technically verify sources, page lists, links and image references |
 
-Detected solution sections (headings such as `Solutions`, `Answers`, `Lösungen`) are hidden by default; `--mit-antworten` includes them explicitly. Worked examples: [references/gezielte-nutzung.md](references/gezielte-nutzung.md) (German).
+Detected solution sections (headings such as `Solutions`, `Answers`, `Lösungen`) are hidden by default; `--mit-antworten` includes them explicitly. Worked examples: [references/gezielte-nutzung.md](references/gezielte-nutzung.md).
 
 ## Verification
 
